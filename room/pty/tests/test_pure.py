@@ -4,6 +4,7 @@ Run from the repo root:  /usr/bin/python3 -m unittest discover -s room/pty/tests
 """
 
 import os
+import struct
 import sys
 import tempfile
 import unittest
@@ -107,6 +108,35 @@ class PickPane(unittest.TestCase):
 
     def test_none(self):
         self.assertIsNone(bridge.pick_pane([]))
+
+
+class Frames(unittest.TestCase):
+    def test_one_frame(self):
+        frames = bridge.Frames()
+        self.assertEqual(frames.feed(struct.pack(">I", 3) + b"abc"), [b"abc"])
+
+    def test_split_across_chunks(self):
+        frames = bridge.Frames()
+        whole = struct.pack(">I", 5) + b"hello"
+        self.assertEqual(frames.feed(whole[:3]), [])
+        self.assertEqual(frames.feed(whole[3:7]), [])
+        self.assertEqual(frames.feed(whole[7:]), [b"hello"])
+
+    def test_several_frames_in_one_chunk(self):
+        frames = bridge.Frames()
+        self.assertEqual(
+            frames.feed(struct.pack(">I", 1) + b"a" + struct.pack(">I", 2) + b"bc"),
+            [b"a", b"bc"],
+        )
+
+    def test_empty_frame(self):
+        frames = bridge.Frames()
+        self.assertEqual(frames.feed(struct.pack(">I", 0)), [b""])
+
+    def test_refuses_a_huge_announced_frame(self):
+        frames = bridge.Frames(max_size=8)
+        with self.assertRaises(ValueError):
+            frames.feed(struct.pack(">I", 9))
 
 
 if __name__ == "__main__":

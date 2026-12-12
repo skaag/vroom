@@ -12,6 +12,7 @@ Server to client: PTY output, unmodified.
 
 import asyncio
 import base64
+import contextlib
 import hmac
 import json
 import os
@@ -115,12 +116,15 @@ def token_ok(offered):
     return device_label(offered) is not None
 
 
-def authorized(handler):
+def authorized(handler, lasting=False):
     """Close any connection that does not carry a key (4401).
 
     The page server listens on every network interface so the headset can
     reach it, and it forwards these sockets here. Without this check, anyone
     on the same network or tailnet could open a shell on this Mac.
+
+    `lasting` connections keep the Mac's display awake while they are open
+    (see AWAKE below); the SOCKETS table says which.
     """
 
     async def guarded(ws):
@@ -131,7 +135,6 @@ def authorized(handler):
             await ws.close(4401, "not paired")
             return
         ws.vroom_device = label
-        lasting = handler.__name__ in ROOM_OPEN
         if lasting:
             await room_opened()
         try:
@@ -147,8 +150,8 @@ def authorized(handler):
 # display awake. Asleep, it soon locks, and a locked Mac draws no windows:
 # Mac-window panels go black, and nothing can bring them back from the
 # headset. Stops a while after the room closes, so a reload does not let it
-# lapse. VROOM_KEEP_AWAKE=0 turns this off.
-ROOM_OPEN = {"serve", "serve_tmux", "serve_herdr", "serve_ssh", "serve_iterm", "serve_browser", "serve_window", "serve_prefs"}
+# lapse. VROOM_KEEP_AWAKE=0 turns this off. Which sockets count is the
+# `lasting` flag in the SOCKETS table below.
 AWAKE = {"open": 0, "proc": None, "stop": None}
 AWAKE_AFTER = 120  # seconds the display stays awake after the room closes
 
@@ -292,6 +295,43 @@ async def serve_pair(ws):
 HERDR_SOCK = os.path.expanduser(os.environ.get("VROOM_HERDR_SOCK", "~/.config/herdr/herdr.sock"))
 
 
+# A terminal frame: a paste, or a screen of output. A client that announces
+# more than this is refused, not buffered.
+MAX_FRAME = 8 << 20
+
+
+class Frames:
+    """The 4-byte length-prefixed frames a client sends, buffered and cut.
+
+    feed() takes whatever arrived and returns the complete frames. One
+    implementation for every terminal adapter (PTY, tmux, Herdr, iTerm2):
+    they had five copies of this loop between them.
+    """
+
+    def __init__(self, max_size=MAX_FRAME):
+        self.pending = bytearray()
+        self.max_size = max_size
+
+    def feed(self, chunk):
+        self.pending += chunk
+        frames = []
+        while len(self.pending) >= 4:
+            length = struct.unpack(">I", self.pending[:4])[0]
+            if length > self.max_size:
+                raise ValueError(f"frame too large: {length}")
+            if len(self.pending) < 4 + length:
+                break
+            frames.append(bytes(self.pending[4 : 4 + length]))
+            del self.pending[: 4 + length]
+        return frames
+
+
+async def emit(ws, data):
+    """One framed message to the page."""
+    if data:
+        await ws.send(struct.pack(">I", len(data)) + data)
+
+
 async def run_in_pty(ws, argv):
     """Run argv in a fresh PTY and connect it to the socket. The process ends
     when the socket closes, and the socket closes when the process ends."""
@@ -311,7 +351,7 @@ async def run_in_pty(ws, argv):
         os.execvp(argv[0], argv)
     os.close(slave)
     loop = asyncio.get_running_loop()
-    pending = bytearray()
+    pending = Frames()
 
     def on_output():
         try:
@@ -319,7 +359,7 @@ async def run_in_pty(ws, argv):
         except OSError:
             data = b""
         if data:
-            loop.create_task(ws.send(struct.pack(">I", len(data)) + data))
+            loop.create_task(emit(ws, data))
         else:
             # The shell exited or the SSH connection dropped.
             loop.remove_reader(master)
@@ -329,13 +369,7 @@ async def run_in_pty(ws, argv):
     try:
         async for message in ws:
             chunk = message.encode() if isinstance(message, str) else message
-            pending += chunk
-            while len(pending) >= 4:
-                length = struct.unpack(">I", pending[:4])[0]
-                if len(pending) < 4 + length:
-                    break
-                frame = bytes(pending[4 : 4 + length])
-                del pending[: 4 + length]
+            for frame in pending.feed(chunk):
                 text = frame.decode("utf-8", "replace")
                 if text.startswith("resize "):
                     import fcntl
@@ -347,6 +381,8 @@ async def run_in_pty(ws, argv):
                     os.write(master, frame)
     except websockets.exceptions.ConnectionClosed:
         pass
+    except ValueError:
+        await ws.close(1009, "frame too large")
     finally:
         loop.remove_reader(master)
         try:
@@ -627,7 +663,7 @@ async def serve_tmux(ws):
         stdout=asyncio.subprocess.PIPE,
     )
     loop = asyncio.get_running_loop()
-    incoming = bytearray()
+    incoming = Frames()
     line_buf = bytearray()
     # Replies to our own commands arrive as %begin ... %end blocks, in the
     # order the commands were sent. Tag each command so its reply is known.
@@ -644,13 +680,9 @@ async def serve_tmux(ws):
     # line is what the headset was choking on.
     pending = bytearray()
 
-    async def emit(data):
-        if data:
-            await ws.send(struct.pack(">I", len(data)) + data)
-
     def flush():
         if pending:
-            loop.create_task(emit(bytes(pending)))
+            loop.create_task(emit(ws, bytes(pending)))
             pending.clear()
 
     def command(tag, text):
@@ -688,7 +720,7 @@ async def serve_tmux(ws):
             # Output queued before the capture is already inside it. Send it
             # first, so the repaint lands on top of it, not under it.
             flush()
-            loop.create_task(emit(screen))
+            loop.create_task(emit(ws, screen))
             repainting = False
 
     def take_lines(chunk):
@@ -738,13 +770,7 @@ async def serve_tmux(ws):
     try:
         async for message in ws:
             chunk = message.encode() if isinstance(message, str) else message
-            incoming += chunk
-            while len(incoming) >= 4:
-                length = struct.unpack(">I", incoming[:4])[0]
-                if len(incoming) < 4 + length:
-                    break
-                frame = bytes(incoming[4 : 4 + length])
-                del incoming[: 4 + length]
+            for frame in incoming.feed(chunk):
                 if frame.startswith(b"resize "):
                     # The panel follows the pane. It never sizes it.
                     continue
@@ -753,6 +779,8 @@ async def serve_tmux(ws):
                 await proc.stdin.drain()
     except websockets.exceptions.ConnectionClosed:
         return
+    except ValueError:
+        await ws.close(1009, "frame too large")
     finally:
         reader.cancel()
         proc.kill()
@@ -877,10 +905,7 @@ async def serve_herdr(ws):
     wanted = (query.get("pane") or [None])[0]
     pane = wanted
     poke = asyncio.Event()  # input just went in: look again now, not in 150 ms
-    incoming = bytearray()
-
-    async def emit(data):
-        await ws.send(struct.pack(">I", len(data)) + data)
+    incoming = Frames()
 
     async def pump():
         nonlocal pane
@@ -908,7 +933,7 @@ async def serve_herdr(ws):
                     }
                     if meta != last_meta:
                         last_meta = meta
-                        await emit(b"VROOM meta " + json.dumps(meta).encode())
+                        await emit(ws, b"VROOM meta " + json.dumps(meta).encode())
                 read = (await herdr_call(
                     "pane.read",
                     {"pane_id": pane, "source": "visible", "format": "ansi", "strip_ansi": False},
@@ -917,7 +942,7 @@ async def serve_herdr(ws):
                 if (size, text) != last_screen:
                     last_screen = (size, text)
                     cols, rows = size
-                    await emit(
+                    await emit(ws, 
                         f"VROOM size {cols} {rows}\n".encode()
                         + b"\x1b[0m\x1b[H\x1b[2J"
                         + text.encode()
@@ -927,7 +952,7 @@ async def serve_herdr(ws):
                 meta = {"pane": pane, "agent": None, "status": "unavailable", "title": str(error)[:80]}
                 if meta != last_meta:
                     last_meta = meta
-                    await emit(b"VROOM meta " + json.dumps(meta).encode())
+                    await emit(ws, b"VROOM meta " + json.dumps(meta).encode())
                 size = None
                 await asyncio.sleep(2)
                 continue
@@ -943,13 +968,7 @@ async def serve_herdr(ws):
     try:
         async for message in ws:
             chunk = message.encode() if isinstance(message, str) else message
-            incoming += chunk
-            while len(incoming) >= 4:
-                length = struct.unpack(">I", incoming[:4])[0]
-                if len(incoming) < 4 + length:
-                    break
-                frame = bytes(incoming[4 : 4 + length])
-                del incoming[: 4 + length]
+            for frame in incoming.feed(chunk):
                 if frame.startswith(b"resize ") or pane is None:
                     continue  # the panel follows the pane; it never sizes it
                 for kind, value in herdr_inputs(frame.decode("utf-8", "replace")):
@@ -962,6 +981,8 @@ async def serve_herdr(ws):
                 poke.set()
     except websockets.exceptions.ConnectionClosed:
         return
+    except ValueError:
+        await ws.close(1009, "frame too large")
     finally:
         pumping.cancel()
 
@@ -1253,15 +1274,12 @@ async def serve_iterm(ws):
     if not session:
         await ws.close(1008, "no session")
         return
-    incoming = bytearray()
-
-    async def emit(data):
-        await ws.send(struct.pack(">I", len(data)) + data)
+    incoming = Frames()
 
     try:
         sub, queue = await ITERM.watch(session)
     except RuntimeError as error:
-        await emit(b"VROOM meta " + json.dumps({"status": "unavailable", "title": str(error)[:80]}).encode())
+        await emit(ws, b"VROOM meta " + json.dumps({"status": "unavailable", "title": str(error)[:80]}).encode())
         await ws.close(1011, "iTerm2 unavailable")
         return
 
@@ -1270,22 +1288,17 @@ async def serve_iterm(ws):
             message = await queue.get()
             if "error" in message:
                 meta = {"status": "unavailable", "title": message["error"]}
-                await emit(b"VROOM meta " + json.dumps(meta).encode())
+                await emit(ws, b"VROOM meta " + json.dumps(meta).encode())
             elif "meta" in message:
-                await emit(b"VROOM meta " + json.dumps(message["meta"]).encode())
+                await emit(ws, b"VROOM meta " + json.dumps(message["meta"]).encode())
             else:
-                await emit(f"VROOM size {message['cols']} {message['rows']}\n".encode() + message["screen"].encode())
+                await emit(ws, f"VROOM size {message['cols']} {message['rows']}\n".encode() + message["screen"].encode())
 
     pumping = asyncio.create_task(pump())
     try:
         async for message in ws:
-            incoming += message.encode() if isinstance(message, str) else message
-            while len(incoming) >= 4:
-                length = struct.unpack(">I", incoming[:4])[0]
-                if len(incoming) < 4 + length:
-                    break
-                frame = bytes(incoming[4 : 4 + length])
-                del incoming[: 4 + length]
+            chunk = message.encode() if isinstance(message, str) else message
+            for frame in incoming.feed(chunk):
                 if frame.startswith(b"resize "):
                     # Only from the panel's − and + (a "zoom" resize): the
                     # panel otherwise follows iTerm2's size, never sets it.
@@ -1296,6 +1309,8 @@ async def serve_iterm(ws):
                 await ITERM.tell({"op": "send", "session": session, "text": frame.decode("utf-8", "replace")})
     except websockets.exceptions.ConnectionClosed:
         pass
+    except ValueError:
+        await ws.close(1009, "frame too large")
     finally:
         pumping.cancel()
         await ITERM.unwatch(sub)
@@ -1599,20 +1614,31 @@ async def serve_window(ws):
         writer.close()
 
 
+# Every socket the bridge serves: handler, port, serve() options, whether it
+# needs a paired key, and whether an open connection keeps the display awake.
+SOCKETS = [
+    (serve, PORT, {}, True, True),
+    (serve_tmux, TMUX_PORT, {}, True, True),
+    (serve_herdr, HERDR_PORT, {"max_size": None}, True, True),
+    (serve_catalog, CATALOG_PORT, {}, True, False),
+    (serve_ssh, SSH_PORT, {}, True, True),
+    (serve_pair, PAIR_PORT, {"max_size": 4096}, False, False),
+    (serve_prefs, PREFS_PORT, {"max_size": 1 << 20}, True, True),
+    (serve_keylog, KEYLOG_PORT, {"max_size": 4096}, True, False),
+    (serve_dictate, DICTATE_PORT, {"max_size": 1 << 20}, True, False),
+    (serve_iterm, ITERM_PORT, {}, True, True),
+    (serve_browser, BROWSER_PORT, {"max_size": 1 << 16}, True, True),
+    (serve_window, WINDOW_PORT, {"max_size": 1 << 16}, True, True),
+    (serve_keys, KEYS_PORT, {"max_size": 4096}, True, False),
+]
+
+
 async def main():
-    async with websockets.serve(authorized(serve), "127.0.0.1", PORT), websockets.serve(
-        authorized(serve_tmux), "127.0.0.1", TMUX_PORT
-    ), websockets.serve(authorized(serve_herdr), "127.0.0.1", HERDR_PORT, max_size=None), websockets.serve(
-        authorized(serve_catalog), "127.0.0.1", CATALOG_PORT
-    ), websockets.serve(authorized(serve_ssh), "127.0.0.1", SSH_PORT), websockets.serve(
-        serve_pair, "127.0.0.1", PAIR_PORT, max_size=4096
-    ), websockets.serve(authorized(serve_prefs), "127.0.0.1", PREFS_PORT, max_size=1 << 20), websockets.serve(
-        authorized(serve_keylog), "127.0.0.1", KEYLOG_PORT, max_size=4096
-    ), websockets.serve(authorized(serve_dictate), "127.0.0.1", DICTATE_PORT, max_size=1 << 20), websockets.serve(
-        authorized(serve_iterm), "127.0.0.1", ITERM_PORT
-    ), websockets.serve(authorized(serve_browser), "127.0.0.1", BROWSER_PORT, max_size=1 << 16), websockets.serve(
-        authorized(serve_window), "127.0.0.1", WINDOW_PORT, max_size=1 << 16
-    ), websockets.serve(authorized(serve_keys), "127.0.0.1", KEYS_PORT, max_size=4096):
+    async with contextlib.AsyncExitStack() as stack:
+        for handler, port, options, needs_key, lasting in SOCKETS:
+            wired = authorized(handler, lasting) if needs_key else handler
+            server = await websockets.serve(wired, "127.0.0.1", port, **options)
+            stack.push_async_exit(server)
         print(f"pty on ws://127.0.0.1:{PORT}", flush=True)
         print(f"tmux on ws://127.0.0.1:{TMUX_PORT} (?session=, default {TMUX_SESSION})", flush=True)
         print(f"herdr on ws://127.0.0.1:{HERDR_PORT} (?pane=)", flush=True)
