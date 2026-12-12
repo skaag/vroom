@@ -21,3 +21,7 @@ room/public/assets/loft.glb
 
 # TypeScript incremental build info
 *.tsbuildinfo
+
+# Python bytecode
+__pycache__/
+*.pyc
