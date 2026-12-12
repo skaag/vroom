@@ -229,7 +229,7 @@ function logKey(line: string) {
   if (socket.readyState === WebSocket.OPEN) socket.send(line)
   else socket.addEventListener('open', () => socket.send(line), { once: true })
 }
-const describe = (key: string) => (key.length === 1 ? 'char' : key || '?')
+const describe = (key: string) => key || '?'
 
 // XR session lifecycle, to the same log: what the Quest does when the
 // headset comes off and goes back on is not documented, so record it.
@@ -286,7 +286,11 @@ window.addEventListener(
     }
     const bytes = translate(event)
     const target = event.target instanceof Element ? event.target.id || event.target.tagName : '?'
-    logKey(`keydown ${describe(event.key)} code=${event.code || '?'} keyCode=${event.keyCode} target=${target} ${bytes === undefined ? 'ignored' : 'sent'}`)
+    const outcome = bytes === undefined ? 'ignored' : 'sent'
+    // A printable key is logged without its code: `code=KeyP` would give the
+    // character away, and this may be a password going to an SSH host.
+    if (event.key.length === 1) logKey(`keydown char target=${target} ${outcome}`)
+    else logKey(`keydown ${describe(event.key)} code=${event.code || '?'} keyCode=${event.keyCode} target=${target} ${outcome}`)
     if (bytes === undefined) {
       // Tell the focused panel what arrived, so an unmapped key can be
       // reported from inside the headset instead of silently doing nothing.
