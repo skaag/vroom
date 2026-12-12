@@ -5,7 +5,7 @@ import react from '@vitejs/plugin-react'
 import mkcert from 'vite-plugin-mkcert'
 
 // Every address the headset might open has to be on the certificate.
-// The name macOS announces on the local network (Bonjour), e.g. Vesta-5.local.
+// The name macOS announces on the local network (Bonjour), e.g. My-Mac.local.
 // It stays the same when the Mac changes networks, unlike its address.
 function bonjourName() {
   try {
@@ -58,7 +58,7 @@ export default defineConfig({
   build: { target: 'esnext' },
   server: {
     host: true,
-    port: 4747,
+    port: 31337,
     proxy: {
       '/pty': { target: 'ws://127.0.0.1:4748', ws: true },
       '/tmux': { target: 'ws://127.0.0.1:4749', ws: true },

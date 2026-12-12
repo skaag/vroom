@@ -17,7 +17,7 @@ function printStatus() {
     const state = st.running ? `running (pid ${st.pid})` : st.loaded ? `not running${st.lastExit ? `, last exit ${st.lastExit}` : ''}` : 'stopped'
     console.log(`${st.running ? '●' : '○'} ${st.name.padEnd(12)} ${state.padEnd(28)} ${st.what}`)
   }
-  console.log(`\nroom: ${addresses()[0] ?? 'https://<this Mac>.local:4747'}`)
+  console.log(`\nroom: ${addresses()[0] ?? 'https://<this Mac>.local:31337'}`)
 }
 
 const [command = 'status', which] = process.argv.slice(2)

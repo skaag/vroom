@@ -26,7 +26,6 @@ MODEL = "mlx-community/whisper-large-v3-turbo"
 WORDS = [
     "Claude", "Claude Code", "VROOM", "tmux", "Herdr", "iTerm2", "SSH", "WebXR",
     "Quest", "Whisper", "GitHub", "GitLab", "npm", "pnpm", "Vite", "TypeScript",
-    "hollo.ai", "MoneyMatched", "Plantmate", "EatToLive", "NiceJewish",
 ]
 WORDS_FILE = os.path.expanduser("~/.config/vroom/dictation-words.txt")
 

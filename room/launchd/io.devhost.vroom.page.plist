@@ -5,7 +5,7 @@
   <key>Label</key>
   <string>io.devhost.vroom.page</string>
 
-  <!-- The page server: Vite on 4747, over HTTPS, on every interface so the
+  <!-- The page server: Vite on 31337, over HTTPS, on every interface so the
        headset can reach it. It also forwards the bridge's sockets. -->
   <key>ProgramArguments</key>
   <array>
@@ -13,7 +13,7 @@
     <string>node_modules/vite/bin/vite.js</string>
     <string>--host</string>
     <string>--port</string>
-    <string>4747</string>
+    <string>31337</string>
   </array>
   <key>WorkingDirectory</key>
   <string>/Users/skaag/workspace/devhost/vroom/room</string>

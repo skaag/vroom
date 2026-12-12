@@ -13,7 +13,7 @@ export type Service = { key: string; name: string; label: string; log: string; w
 
 const HOME = homedir()
 export const SERVICES: Service[] = [
-  { key: 'page', name: 'Page server', label: 'io.devhost.vroom.page', log: `${HOME}/Library/Logs/vroom-page.log`, what: 'the room itself, on port 4747' },
+  { key: 'page', name: 'Page server', label: 'io.devhost.vroom.page', log: `${HOME}/Library/Logs/vroom-page.log`, what: 'the room itself, on port 31337' },
   { key: 'bridge', name: 'Bridge', label: 'io.devhost.vroom.bridge', log: `${HOME}/Library/Logs/vroom-bridge.log`, what: 'terminals, dictation, iTerm2, the browser' },
   { key: 'windows', name: 'Mac windows', label: 'io.devhost.vroom.windows', log: `${HOME}/Library/Logs/vroom-windows.log`, what: 'Mac windows in the room' },
 ]
@@ -75,10 +75,10 @@ export function pick(key?: string): Service[] {
 // addresses (the tailnet, say).
 export function addresses(): string[] {
   const name = spawnSync('/usr/sbin/scutil', ['--get', 'LocalHostName'], { encoding: 'utf8' }).stdout.trim()
-  const list = name ? [`https://${name}.local:4747`] : []
+  const list = name ? [`https://${name}.local:31337`] : []
   const ifs = spawnSync('/sbin/ifconfig', [], { encoding: 'utf8' }).stdout
   for (const m of ifs.matchAll(/inet (\d+\.\d+\.\d+\.\d+)/g)) {
-    if (!m[1].startsWith('127.')) list.push(`https://${m[1]}:4747`)
+    if (!m[1].startsWith('127.')) list.push(`https://${m[1]}:31337`)
   }
   return list
 }
