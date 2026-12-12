@@ -391,9 +391,8 @@ A second room can come later. This one is the default, and it should be finished
 
 The floor ring's **room** button switches between two rooms, remembered with the rest of the room's prefs (`?room=loft` or `?room=house` picks one for a visit):
 
-- **house** (the default): the room built here, set in the mountain landscape (below). The landscape (and the Great Wave, shoji, andon) only load in the house.
-- **loft**: "loft japanese (11)" by dasy444 (`public/assets/loft.glb`, 4.6 MB), with its own surroundings, a 360° photo of a mossy forest stream on a sphere around it. Modelled about 2.5 times life size, so it is shown at 0.4 (64 cm floor cushions, a 2.6 m ceiling). You sit on the cushion at the low table, facing its open side down the forest path, where the panels go. It has no free wall for the SSH key cards, so they stand on a rack at your right. In either room, grab the "SSH keys" bar to move the set; the place is remembered for each room.
-  `loft.glb` is not in the repo: its Sketchfab Standard license does not allow redistributing it. Drop it into `room/public/assets/` to use this room. A loft built here, like the house, is on the way.
+- **loft** (the default): the room built here too: an open studio under a high board ceiling, with a wooden floor, a low table and cushions, a paper lamp, and a wall of glass onto the same forest. It has no free wall for the SSH key cards, so they stand on a rack at your right. In either room, grab the "SSH keys" bar to move the set; the place is remembered for each room.
+- **house**: the room built here, set in the mountain landscape (below). The landscape (and the Great Wave, shoji, andon) only load in the house.
 
 The floor ring is drawn over whatever is on the floor, so a cushion under you does not hide it.
 ## Hard rules

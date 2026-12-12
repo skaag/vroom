@@ -52,6 +52,10 @@ function followNetwork() {
 
 export default defineConfig({
   plugins: [react(), mkcert({ hosts: hosts() }), followNetwork()],
+  // main.tsx awaits the bridge's saved prefs before the first render, and the
+  // room already needs a modern browser (WebXR). esnext keeps that top-level
+  // await instead of failing the build on the default es2020 target.
+  build: { target: 'esnext' },
   server: {
     host: true,
     port: 4747,

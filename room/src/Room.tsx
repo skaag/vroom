@@ -480,38 +480,172 @@ function Sky() {
   )
 }
 
-// "loft japanese (11) free interior" by dasy444 (CREDITS.md): a Japanese
-// loft, with its own surroundings, a 360° photo of a forest stream on a
-// sphere around it. Modelled about 2.5 times life size (its cushions are
-// 1.6 m across), so it is scaled to 0.4: 64 cm cushions, a 2.6 m ceiling.
-// `seat` is where you sit, in the scaled model: the cushion at the low
-// table. The loft is turned so that from there you face its open side, down
-// the forest path (the model's +x), which is where the room puts panels.
-// (Facing the window wall put the geisha figure right behind the panels.)
-const LOFT = { scale: 0.4, seat: [0.49, 0.88] as [number, number], yaw: Math.PI / 2 }
+// ---- The loft, built here ----------------------------------------------
 
-function Loft() {
-  const { scene } = useGLTF('/assets/loft.glb')
+// An open studio under a high board ceiling: a wooden floor instead of
+// tatami, a wall of glass onto the same forest, and a low table with
+// cushions. Same footprint as the house, so it stands in the same clearing.
+const LOFT_ROOM = { ceiling: 3.1, tableZ: -0.9 }
+
+function useLoftTextures() {
+  return useMemo(() => {
+    // Floor boards: long planks, grain and dark seams.
+    const floor = drawn(512, 512, (ctx) => {
+      for (let x = 0; x < 512; x += 64) {
+        ctx.fillStyle = `hsl(28 35% ${28 + Math.random() * 8}%)`
+        ctx.fillRect(x, 0, 64, 512)
+        ctx.fillStyle = 'rgba(20,12,5,0.55)'
+        ctx.fillRect(x, 0, 2, 512)
+        for (let i = 0; i < 30; i++) {
+          ctx.fillStyle = `rgba(25,15,6,${0.05 + Math.random() * 0.1})`
+          ctx.fillRect(x + 4 + Math.random() * 56, Math.random() * 512, 1 + Math.random() * 2, 10 + Math.random() * 80)
+        }
+      }
+      noise(ctx, 512, 512, 0.08, 4000)
+    }, [3, 3])
+    // Indigo cloth for the cushions.
+    const cloth = drawn(128, 128, (ctx) => {
+      ctx.fillStyle = '#4a4458'
+      ctx.fillRect(0, 0, 128, 128)
+      noise(ctx, 128, 128, 0.14, 2500)
+    })
+    return { floor, cloth }
+  }, [])
+}
+
+// A low table with a cup, and cushions beside it.
+function LowTable({ cloth }: { cloth: THREE.Texture }) {
+  const legs: [number, number][] = [
+    [-0.5, -0.3],
+    [0.5, -0.3],
+    [-0.5, 0.3],
+    [0.5, 0.3],
+  ]
   return (
-    <group rotation={[0, LOFT.yaw, 0]}>
-      <primitive object={scene} position={[-LOFT.seat[0], 0, -LOFT.seat[1]]} scale={LOFT.scale} />
+    <group position={[0, 0, LOFT_ROOM.tableZ]}>
+      <mesh position={[0, 0.34, 0]}>
+        <boxGeometry args={[1.1, 0.05, 0.7]} />
+        <meshStandardMaterial color="#3b2a1c" roughness={0.45} />
+      </mesh>
+      {legs.map(([x, z]) => (
+        <mesh key={`${x}${z}`} position={[x, 0.16, z]}>
+          <boxGeometry args={[0.05, 0.32, 0.05]} />
+          <meshStandardMaterial color="#2e2117" />
+        </mesh>
+      ))}
+      {/* A cup, for scale. */}
+      <mesh position={[0.25, 0.39, 0.1]}>
+        <cylinderGeometry args={[0.035, 0.03, 0.07, 16]} />
+        <meshStandardMaterial color="#e8e2d4" roughness={0.4} />
+      </mesh>
+      {/* Cushions: one this side of the table, one across. */}
+      {([[0, 0.55], [1.0, 0]] as [number, number][]).map(([x, z]) => (
+        <mesh key={`${x}${z}`} position={[x, 0.035, z]}>
+          <boxGeometry args={[0.55, 0.07, 0.55]} />
+          <meshStandardMaterial map={cloth} roughness={0.95} />
+        </mesh>
+      ))}
     </group>
   )
 }
 
-// Two rooms to choose from (the floor ring's room button): the loft in its
-// forest, or the house built here, in the mountain landscape.
-export function Room({ world }: { world: World }) {
-  if (world === 'loft') {
-    return (
-      <group>
-        <Loft />
-        <ambientLight color="#fff1dc" intensity={0.6} />
-        <directionalLight position={[6, 4, -1]} color="#ffd9a8" intensity={1.2} />
-        <hemisphereLight args={['#fff6e6', '#6b5a3a', 0.35]} />
+function LoftRoom() {
+  const t = useTextures()
+  const l = useLoftTextures()
+  const inside: [number, number] = [ROOM.left, ROOM.right]
+  const mid = (ROOM.front + ROOM.back) / 2
+  return (
+    <group>
+      <Sky />
+      <Landscape />
+      <Foundation />
+      <ambientLight color="#fff1dc" intensity={0.5} />
+      <directionalLight position={[6, 4, -1]} color="#ffd9a8" intensity={1.3} />
+      <hemisphereLight args={['#fff6e6', '#6b5a3a', 0.35]} />
+      <Andon />
+
+      {/* Floor: boards, not tatami. */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.002, mid]}>
+        <planeGeometry args={[WIDTH, DEPTH]} />
+        <meshStandardMaterial map={l.floor} roughness={0.7} />
+      </mesh>
+
+      {/* Back wall, behind you. */}
+      <Wall axis="z" at={ROOM.back} from={inside[0]} to={inside[1]} top={LOFT_ROOM.ceiling} texture={t.plaster} facing={-1} />
+      <Beam axis="z" at={ROOM.back - 0.05} from={inside[0]} to={inside[1]} y={ROOM.kamoi + 0.05} />
+
+      {/* Left wall: plaster, with two shoji mounted on it. */}
+      <Wall axis="x" at={ROOM.left} from={ROOM.front} to={ROOM.back} top={LOFT_ROOM.ceiling} texture={t.plaster} facing={1} />
+      {[ROOM.front + 1.3, ROOM.front + 2.2].map((z) => (
+        <mesh key={z} position={[ROOM.left + 0.012, ROOM.kamoi / 2, z]} rotation={[0, Math.PI / 2, 0]}>
+          <planeGeometry args={[0.9, ROOM.kamoi]} />
+          <meshStandardMaterial map={t.shoji} emissive="#f2ead8" emissiveIntensity={0.15} side={THREE.DoubleSide} />
+        </mesh>
+      ))}
+
+      {/* Front wall, behind the panels: plaster, a band of shoji between. */}
+      <Wall axis="z" at={ROOM.front} from={inside[0]} to={inside[1]} top={LOFT_ROOM.ceiling} texture={t.plaster} facing={1} />
+      <mesh position={[0, (0.9 + ROOM.kamoi) / 2, ROOM.front + 0.012]}>
+        <planeGeometry args={[WIDTH - 0.2, ROOM.kamoi - 0.9]} />
+        <meshStandardMaterial map={t.shoji} emissive="#f2ead8" emissiveIntensity={0.12} side={THREE.DoubleSide} />
+      </mesh>
+
+      {/* Right wall: glass onto the forest, with dark mullions. */}
+      <mesh position={[ROOM.right, LOFT_ROOM.ceiling / 2, mid]} rotation={[0, -Math.PI / 2, 0]}>
+        <planeGeometry args={[DEPTH, LOFT_ROOM.ceiling]} />
+        <meshStandardMaterial color="#cfe3e8" transparent opacity={0.14} roughness={0.05} side={THREE.DoubleSide} />
+      </mesh>
+      {[ROOM.front + 0.9, mid, ROOM.back - 0.9].map((z) => (
+        <Post key={z} x={ROOM.right} z={z} height={LOFT_ROOM.ceiling} />
+      ))}
+      {[1.0, 2.2].map((y) => (
+        <Beam key={y} axis="z" at={ROOM.right} from={ROOM.front} to={ROOM.back} y={y} depth={0.06} />
+      ))}
+
+      {/* Corner posts, tall. */}
+      <Post x={ROOM.left} z={ROOM.front} height={LOFT_ROOM.ceiling} />
+      <Post x={ROOM.left} z={ROOM.back} height={LOFT_ROOM.ceiling} />
+      <Post x={ROOM.right} z={ROOM.front} height={LOFT_ROOM.ceiling} />
+      <Post x={ROOM.right} z={ROOM.back} height={LOFT_ROOM.ceiling} />
+
+      {/* Ceiling: boards, higher than the house's, with heavy beams. */}
+      <mesh position={[0, LOFT_ROOM.ceiling, mid]} rotation={[Math.PI / 2, 0, 0]}>
+        <planeGeometry args={[WIDTH, DEPTH]} />
+        <meshStandardMaterial map={t.ceiling} side={THREE.DoubleSide} />
+      </mesh>
+      {[ROOM.front + 0.9, mid, ROOM.back - 0.9].map((z) => (
+        <mesh key={z} position={[0, LOFT_ROOM.ceiling - 0.09, z]}>
+          <boxGeometry args={[WIDTH, 0.18, 0.12]} />
+          <meshStandardMaterial color="#4a3726" roughness={0.8} />
+        </mesh>
+      ))}
+
+      <LowTable cloth={l.cloth} />
+
+      {/* A paper lamp hanging over the table. */}
+      <group position={[0, LOFT_ROOM.ceiling, LOFT_ROOM.tableZ]}>
+        <mesh position={[0, -0.5, 0]}>
+          <cylinderGeometry args={[0.015, 0.015, 1.0, 6]} />
+          <meshBasicMaterial color="#26201a" />
+        </mesh>
+        <mesh position={[0, -1.1, 0]}>
+          <cylinderGeometry args={[0.16, 0.22, 0.24, 24, 1, true]} />
+          <meshStandardMaterial color="#f5e3b8" emissive="#ffcf7a" emissiveIntensity={1.1} side={THREE.DoubleSide} />
+        </mesh>
+        <pointLight position={[0, -1.15, 0]} color="#ffc46b" intensity={2} distance={5} decay={1.6} />
       </group>
-    )
-  }
+    </group>
+  )
+}
+
+// Two rooms to choose from (the floor ring's room button), both built here:
+// the loft, an open studio, or the house in the mountain landscape.
+export function Room({ world }: { world: World }) {
+  return world === 'loft' ? <LoftRoom /> : <HouseRoom />
+}
+
+// The house: tatami, a tokonoma, shoji onto the garden.
+function HouseRoom() {
   const t = useTextures()
   const inside: [number, number] = [ROOM.left, ROOM.right]
   return (

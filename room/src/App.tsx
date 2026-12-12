@@ -38,7 +38,7 @@ export function App({ store }: { store: XRStore }) {
   const [generation, setGeneration] = useState(0)
   const [world, setWorld] = useState<RoomChoice>(() => {
     const asked = new URLSearchParams(location.search).get('room')
-    return asked === 'house' || asked === 'loft' ? asked : (loadPrefs('world').world ?? 'house')
+    return asked === 'house' || asked === 'loft' ? asked : (loadPrefs('world').world ?? 'loft')
   })
   const showKeyboard = (next: boolean) => {
     setKeyboard(next)
