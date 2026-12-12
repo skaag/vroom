@@ -376,7 +376,8 @@ def ssh_config_hosts():
         if depth > 8:
             return
         try:
-            lines = open(path).read().splitlines()
+            with open(path) as f:
+                lines = f.read().splitlines()
         except OSError:
             return
         for raw in lines:
