@@ -354,8 +354,7 @@ vroom ui                                # the control page, http://127.0.0.1:474
 Install, once:
 
 ```
-cp room/launchd/*.plist ~/Library/LaunchAgents/
-for p in ~/Library/LaunchAgents/io.devhost.vroom.*.plist; do launchctl bootstrap gui/$(id -u) "$p"; done
+room/launchd/install.sh --load        # renders the LaunchAgents for this checkout and loads them
 (cd app && bun link)                   # puts `vroom` on your PATH (~/.bun/bin); `bunx vroom` works too
 app/install.sh                         # builds VROOM.app into ~/Applications and opens it; io.devhost.vroom.app.plist opens it at login
 ```

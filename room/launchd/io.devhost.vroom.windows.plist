@@ -9,9 +9,9 @@
        for vroom-windows by name, not for the bridge's Python. -->
   <key>ProgramArguments</key>
   <array>
-    <string>/Users/skaag/workspace/devhost/vroom/room/pty/vroom-windows</string>
+    <string>__VROOM_ROOT__/room/pty/vroom-windows</string>
     <string>serve</string>
-    <string>/Users/skaag/.config/vroom/windows.sock</string>
+    <string>__HOME__/.config/vroom/windows.sock</string>
   </array>
 
   <key>RunAtLoad</key>
@@ -22,8 +22,8 @@
   <integer>5</integer>
 
   <key>StandardOutPath</key>
-  <string>/Users/skaag/Library/Logs/vroom-windows.log</string>
+  <string>__HOME__/Library/Logs/vroom-windows.log</string>
   <key>StandardErrorPath</key>
-  <string>/Users/skaag/Library/Logs/vroom-windows.log</string>
+  <string>__HOME__/Library/Logs/vroom-windows.log</string>
 </dict>
 </plist>

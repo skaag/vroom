@@ -16,7 +16,7 @@
     <string>31337</string>
   </array>
   <key>WorkingDirectory</key>
-  <string>/Users/skaag/workspace/devhost/vroom/room</string>
+  <string>__VROOM_ROOT__/room</string>
 
   <!-- launchd starts jobs with a bare PATH; mkcert and node live in Homebrew. -->
   <key>EnvironmentVariables</key>
@@ -36,8 +36,8 @@
   <integer>5</integer>
 
   <key>StandardOutPath</key>
-  <string>/Users/skaag/Library/Logs/vroom-page.log</string>
+  <string>__HOME__/Library/Logs/vroom-page.log</string>
   <key>StandardErrorPath</key>
-  <string>/Users/skaag/Library/Logs/vroom-page.log</string>
+  <string>__HOME__/Library/Logs/vroom-page.log</string>
 </dict>
 </plist>

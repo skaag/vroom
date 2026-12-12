@@ -11,7 +11,7 @@
     <string>pty/bridge.py</string>
   </array>
   <key>WorkingDirectory</key>
-  <string>/Users/skaag/workspace/devhost/vroom/room</string>
+  <string>__VROOM_ROOT__/room</string>
 
   <!-- launchd starts jobs with a bare PATH. tmux lives in Homebrew. -->
   <key>EnvironmentVariables</key>
@@ -33,8 +33,8 @@
   <integer>5</integer>
 
   <key>StandardOutPath</key>
-  <string>/Users/skaag/Library/Logs/vroom-bridge.log</string>
+  <string>__HOME__/Library/Logs/vroom-bridge.log</string>
   <key>StandardErrorPath</key>
-  <string>/Users/skaag/Library/Logs/vroom-bridge.log</string>
+  <string>__HOME__/Library/Logs/vroom-bridge.log</string>
 </dict>
 </plist>
