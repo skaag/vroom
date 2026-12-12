@@ -6,6 +6,7 @@ import * as THREE from 'three'
 import { ALCOVE, ROOM } from './Room'
 import { DragCatcher } from './DragCatcher'
 import { loadPrefs, savePrefs, type Layout, type World } from './layout'
+import { layoutOf, placeAt } from './placement'
 import { withCode } from './auth'
 import type { Catalog } from './sessions'
 
@@ -237,11 +238,7 @@ export function KeyCards({ keys, hostCount, world }: { keys: Key[]; hostCount: n
   const prefs = `keys-${world}`
 
   useLayoutEffect(() => {
-    const group = rack.current
-    if (!group) return
-    const at = loadPrefs(prefs).layout ?? HOME[world]
-    group.position.set(...at.position)
-    group.rotation.set(0, at.yaw, 0)
+    if (rack.current) placeAt(rack.current, loadPrefs(prefs).layout ?? HOME[world])
   }, [prefs, world])
 
   const apply = (state: HandleState<unknown>, target: THREE.Object3D) => {
@@ -249,13 +246,7 @@ export function KeyCards({ keys, hostCount, world }: { keys: Key[]; hostCount: n
     if (state.first) setDragging(true)
     if (state.last) {
       setDragging(false)
-      savePrefs(prefs, {
-        layout: {
-          position: [target.position.x, target.position.y, target.position.z],
-          yaw: new THREE.Euler().setFromQuaternion(target.quaternion, 'YXZ').y,
-          scale: 1,
-        },
-      })
+      savePrefs(prefs, { layout: layoutOf(target) })
     }
   }
 

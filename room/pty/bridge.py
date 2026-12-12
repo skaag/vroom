@@ -1001,6 +1001,22 @@ async def tmux_sessions():
     return sessions
 
 
+# The catalog's slow half: ssh -G per host and one ssh-keygen per key are
+# subprocesses, and the board polls every 5 s. They change slowly, so they
+# are recomputed at most every SLOW_TTL seconds; the rest of the catalog
+# (tmux, Herdr, iTerm2, windows) stays fresh on every poll.
+SLOW_TTL = 30
+SLOW = {"at": None, "ssh": None, "keys": None}
+
+
+async def ssh_and_keys():
+    now = asyncio.get_running_loop().time()
+    if SLOW["at"] is None or now - SLOW["at"] >= SLOW_TTL:
+        hosts = await asyncio.gather(*(ssh_resolved(alias) for alias in ssh_config_hosts()))
+        SLOW.update(at=now, ssh=hosts, keys=await ssh_keys(hosts))
+    return SLOW["ssh"], SLOW["keys"]
+
+
 async def serve_catalog(ws):
     """What could be opened as a panel: SSH hosts, tmux sessions, Herdr
     panes, iTerm2 sessions, Mac windows. Also the key cards for the tokonoma.
@@ -1012,10 +1028,10 @@ async def serve_catalog(ws):
         herdr = (await herdr_call("pane.list", {}))["panes"]
     except (OSError, HerdrError, KeyError, json.JSONDecodeError):
         herdr = []
-    hosts = await asyncio.gather(*(ssh_resolved(alias) for alias in ssh_config_hosts()))
+    hosts, keys = await ssh_and_keys()
     await ws.send(json.dumps({
         "ssh": [{k: v for k, v in info.items() if k != "identityfiles"} for info in hosts],
-        "keys": await ssh_keys(hosts),
+        "keys": keys,
         "tmux": await tmux_sessions(),
         "iterm": await iterm_sessions(),
         "windows": await mac_windows(),

@@ -4,6 +4,7 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { DragCatcher } from './DragCatcher'
 import { loadPrefs, savePrefs, type Layout } from './layout'
+import { layoutOf, placeAt } from './placement'
 
 // A keyboard for terminal work, drawn in the room. The Quest's own keyboard
 // has no Esc, no Ctrl, no arrows, and covers the view; this one sits below
@@ -137,13 +138,7 @@ export function TermKeyboard({ visible, onHide }: { visible: boolean; onHide: ()
   const frame = useRef<THREE.Group>(null)
 
   useLayoutEffect(() => {
-    const group = frame.current
-    if (!group) return
-    const at = loadPrefs('keyboard').layout ?? DEFAULT
-    group.position.set(...at.position)
-    if (at.quaternion) group.quaternion.set(...at.quaternion)
-    else group.rotation.set(0, at.yaw, 0)
-    group.scale.setScalar(at.scale)
+    if (frame.current) placeAt(frame.current, loadPrefs('keyboard').layout ?? DEFAULT)
   }, [visible])
 
   const apply = (state: HandleState<unknown>, target: THREE.Object3D) => {
@@ -151,15 +146,7 @@ export function TermKeyboard({ visible, onHide }: { visible: boolean; onHide: ()
     if (state.first) setDragging(true)
     if (state.last) {
       setDragging(false)
-      const q = target.quaternion
-      savePrefs('keyboard', {
-        layout: {
-          position: [target.position.x, target.position.y, target.position.z],
-          yaw: new THREE.Euler().setFromQuaternion(q, 'YXZ').y,
-          quaternion: [q.x, q.y, q.z, q.w],
-          scale: target.scale.x,
-        },
-      })
+      savePrefs('keyboard', { layout: layoutOf(target, true) })
     }
   }
 

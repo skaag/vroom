@@ -10,6 +10,7 @@ import { DragCatcher } from './DragCatcher'
 import { focusPanel } from './focus'
 import { useInsetHole } from './hole'
 import { loadPrefs, savePrefs, type Layout } from './layout'
+import { layoutOf, placeAt } from './placement'
 
 // A screen streamed into the room: the room's browser (bridge.py,
 // serve_browser), a Chrome on the Mac, or any window on the Mac
@@ -76,12 +77,7 @@ export function BrowserPanel({
   }
 
   useLayoutEffect(() => {
-    const group = frame.current
-    if (!group) return
-    const at = loadPrefs(id).layout ?? DEFAULT
-    group.position.set(...at.position)
-    group.rotation.set(0, at.yaw, 0)
-    group.scale.setScalar(at.scale)
+    if (frame.current) placeAt(frame.current, loadPrefs(id).layout ?? DEFAULT)
   }, [id])
 
   useEffect(() => {
@@ -167,13 +163,7 @@ export function BrowserPanel({
     }
     if (state.last) {
       setDragging(false)
-      savePrefs(id, {
-        layout: {
-          position: [target.position.x, target.position.y, target.position.z],
-          yaw: new THREE.Euler().setFromQuaternion(target.quaternion, 'YXZ').y,
-          scale: target.scale.x,
-        },
-      })
+      savePrefs(id, { layout: layoutOf(target) })
     }
   }
 

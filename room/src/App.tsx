@@ -16,6 +16,7 @@ import { HOLE_INSET, useInsetHole } from './hole'
 import { BrowserPanel } from './BrowserPanel'
 import { Room } from './Room'
 import { loadPrefs, savePrefs, type World as RoomChoice } from './layout'
+import { layoutOf, placeAt } from './placement'
 import { loadOpen, saveOpen, urlFor, useCatalog, type PanelSpec } from './sessions'
 import { startDictation, type Dictation, type DictationState } from './dictate'
 import { clampZoom, openTerm, panelSize, type PaneMeta, type TermHandle } from './term'
@@ -614,15 +615,10 @@ function Shell({
   const titleBlit = useMemo(() => blitFor(titleCanvas), [titleCanvas])
 
   useLayoutEffect(() => {
-    const group = frame.current
-    if (!group) return
     const saved = loadPrefs(id).layout
-    if (saved) {
-      group.position.set(...saved.position)
-      group.rotation.set(0, saved.yaw, 0)
-      group.scale.setScalar(saved.scale)
-      placed.current = true
-    }
+    if (!frame.current || !saved) return
+    placeAt(frame.current, saved)
+    placed.current = true
   }, [id])
 
   useLayoutEffect(() => {
@@ -677,13 +673,7 @@ function Shell({
         const scale = step === 0 ? 1 : THREE.MathUtils.clamp(group.scale.x * 1.12 ** step, SCALE_RANGE[0], SCALE_RANGE[1])
         group.scale.setScalar(scale)
         placed.current = true
-        savePrefs(id, {
-          layout: {
-            position: [group.position.x, group.position.y, group.position.z],
-            yaw: group.rotation.y,
-            scale,
-          },
-        })
+        savePrefs(id, { layout: layoutOf(group) })
       }
     }
     let noteTimer: ReturnType<typeof setTimeout> | undefined
@@ -740,13 +730,7 @@ function Shell({
     if (state.last) {
       setDragging(false)
       placed.current = true
-      savePrefs(id, {
-        layout: {
-          position: [target.position.x, target.position.y, target.position.z],
-          yaw: new THREE.Euler().setFromQuaternion(target.quaternion, 'YXZ').y,
-          scale: target.scale.x,
-        },
-      })
+      savePrefs(id, { layout: layoutOf(target) })
     }
   }
 

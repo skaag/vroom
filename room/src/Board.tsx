@@ -5,6 +5,7 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { DragCatcher } from './DragCatcher'
 import { loadPrefs, savePrefs, type Layout } from './layout'
+import { layoutOf, placeAt } from './placement'
 import { type Catalog, type PanelSpec } from './sessions'
 import { ViewControls } from './View'
 
@@ -141,12 +142,7 @@ export function SessionsBoard({
   const frame = useRef<THREE.Group>(null)
 
   useLayoutEffect(() => {
-    const group = frame.current
-    if (!group) return
-    const at = loadPrefs('board').layout ?? DEFAULT
-    group.position.set(...at.position)
-    group.rotation.set(0, at.yaw, 0)
-    group.scale.setScalar(at.scale)
+    if (frame.current) placeAt(frame.current, loadPrefs('board').layout ?? DEFAULT)
   }, [])
 
   const apply = (state: HandleState<unknown>, target: THREE.Object3D) => {
@@ -154,13 +150,7 @@ export function SessionsBoard({
     if (state.first) setDragging(true)
     if (state.last) {
       setDragging(false)
-      savePrefs('board', {
-        layout: {
-          position: [target.position.x, target.position.y, target.position.z],
-          yaw: new THREE.Euler().setFromQuaternion(target.quaternion, 'YXZ').y,
-          scale: target.scale.x,
-        },
-      })
+      savePrefs('board', { layout: layoutOf(target) })
     }
   }
 
