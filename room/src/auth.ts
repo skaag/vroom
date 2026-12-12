@@ -1,6 +1,8 @@
 // The bridge refuses every socket that does not carry a key (bridge.py,
 // `authorized`). A browser gets one by pairing once with a 4-digit code
 // shown on the Mac, and keeps it here.
+import { send } from './bus'
+
 const KEY = 'vroom.token'
 
 export function pairingCode(): string {
@@ -87,5 +89,5 @@ export function withCode(url: string): string {
 export const NOT_PAIRED = 4401
 
 export function announceUnpaired() {
-  window.dispatchEvent(new Event('vroom-unpaired'))
+  send('unpaired', undefined)
 }

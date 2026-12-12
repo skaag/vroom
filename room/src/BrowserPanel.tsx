@@ -11,6 +11,7 @@ import { focusPanel } from './focus'
 import { useInsetHole } from './hole'
 import { loadPrefs, savePrefs, type Layout } from './layout'
 import { layoutOf, placeAt } from './placement'
+import { on } from './bus'
 
 // A screen streamed into the room: the room's browser (bridge.py,
 // serve_browser), a Chrome on the Mac, or any window on the Mac
@@ -133,10 +134,9 @@ export function BrowserPanel({
 
   // Keys: from the physical keyboard or the room's, when this panel has focus.
   useEffect(() => {
-    const onFocus = (event: Event) => setFocused((event as CustomEvent<string>).detail === id)
-    const onInput = (event: Event) => {
+    const onFocus = (next: string) => setFocused(next === id)
+    const onInput = (bytes: string) => {
       if (document.body.dataset.vroomFocus !== id) return
-      const bytes = (event as CustomEvent<string>).detail
       const typing = addressRef.current
       if (typing === undefined) return send({ type: 'input', text: bytes })
       // Editing the address: Enter goes there, Escape gives up.
@@ -147,12 +147,8 @@ export function BrowserPanel({
       else if (bytes === '\x7f' || bytes === '\x08') setAddress(typing.slice(0, -1))
       else setAddress(typing + bytes.replace(/[\x00-\x1f]/g, ''))
     }
-    window.addEventListener('vroom-focus', onFocus)
-    window.addEventListener('vroom-input', onInput)
-    return () => {
-      window.removeEventListener('vroom-focus', onFocus)
-      window.removeEventListener('vroom-input', onInput)
-    }
+    const off = [on('focus', onFocus), on('input', onInput)]
+    return () => off.forEach((off) => off())
   }, [id])
 
   const apply = (state: HandleState<unknown>, target: THREE.Object3D) => {

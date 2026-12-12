@@ -60,6 +60,17 @@ docs/       Design notes (DESIGN.md): the reasoning behind the bridge,
             the session backends, the layers, and the rooms.
 ```
 
+## Development
+
+The room and the bridge need nothing beyond the requirements above:
+
+```sh
+cd room && npm test                             # vitest
+/usr/bin/python3 -m unittest discover -s room/pty/tests   # the bridge's pure helpers
+```
+
+The menu-bar app (`app/`) is built with the [hutch](https://electrobun.dev) toolchain: `cd app && hutch install` fetches the (not committed) devkit, then `app/install.sh` builds VROOM.app.
+
 ## Credits
 
 The room's 3D assets, fonts, and their licenses are listed in [`room/public/assets/CREDITS.md`](room/public/assets/CREDITS.md).

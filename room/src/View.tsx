@@ -3,6 +3,7 @@ import { useFrame, type RootState } from '@react-three/fiber'
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import * as THREE from 'three'
 import { loadPrefs, savePrefs } from './layout'
+import { on, send } from './bus'
 
 // Lying down: the whole room, panels and all, turns around your head, so
 // what was in front of you is where you now look. Only the room moves; the
@@ -46,7 +47,7 @@ const LYING_PITCH = 0.8 // about 45°
 const SUGGEST_AFTER = 4 // seconds
 
 export function sendView(action: ViewAction) {
-  window.dispatchEvent(new CustomEvent('vroom-view', { detail: action }))
+  send('view', action)
 }
 
 function load(): View {
@@ -81,8 +82,7 @@ export function World({ children }: { children: ReactNode }) {
   }
 
   useEffect(() => {
-    const onView = (event: Event) => {
-      const action = (event as CustomEvent<ViewAction>).detail
+    const onView = (action: ViewAction) => {
       const current = viewRef.current
       const camera = viewer.current
       const me = camera ? head(camera) : undefined
@@ -129,8 +129,7 @@ export function World({ children }: { children: ReactNode }) {
           return apply(viewRef.current)
       }
     }
-    window.addEventListener('vroom-view', onView)
-    return () => window.removeEventListener('vroom-view', onView)
+    return on('view', onView)
   }, [])
 
   useFrame((state, delta) => {

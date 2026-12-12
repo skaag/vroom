@@ -17,6 +17,7 @@ import { BrowserPanel } from './BrowserPanel'
 import { Room } from './Room'
 import { loadPrefs, savePrefs, type World as RoomChoice } from './layout'
 import { layoutOf, placeAt } from './placement'
+import { on, send } from './bus'
 import { loadOpen, saveOpen, urlFor, useCatalog, type PanelSpec } from './sessions'
 import { startDictation, type Dictation, type DictationState } from './dictate'
 import { clampZoom, openTerm, panelSize, type PaneMeta, type TermHandle } from './term'
@@ -49,26 +50,21 @@ export function App({ store }: { store: XRStore }) {
   // Panels are numbered in the order they were opened; the number is on
   // each title bar.
   useEffect(() => {
-    const onNumber = (event: Event) => {
-      const spec = open[(event as CustomEvent<number>).detail - 1]
+    return on('panel-number', (number) => {
+      const spec = open[number - 1]
       if (spec) focusPanel(spec.id)
-    }
-    window.addEventListener('vroom-panel-number', onNumber)
-    return () => window.removeEventListener('vroom-panel-number', onNumber)
+    })
   }, [open])
 
   // The keys button on a panel's title bar shows and hides the keyboard.
   useEffect(() => {
-    const onToggle = (event: Event) => {
-      const show = (event as CustomEvent<boolean | undefined>).detail
+    return on('keyboard', (show) => {
       setKeyboard((current) => {
         const next = show ?? !current
         savePrefs('keyboard', { visible: next })
         return next
       })
-    }
-    window.addEventListener('vroom-keyboard', onToggle)
-    return () => window.removeEventListener('vroom-keyboard', onToggle)
+    })
   }, [])
   const update = (next: PanelSpec[]) => {
     setOpen(next)
@@ -643,18 +639,16 @@ function Shell({
       layerBlit.map.dispose()
     }, setMeta, owned ? zoom.current : 0, cursor)
     terminal.current = handle
-    const onInput = (event: Event) => {
-      if (document.body.dataset.vroomFocus === id) handle.send((event as CustomEvent<string>).detail)
+    const onInput = (text: string) => {
+      if (document.body.dataset.vroomFocus === id) handle.send(text)
     }
-    const onFocus = (event: Event) => {
-      const next = (event as CustomEvent<string>).detail
+    const onFocus = (next: string) => {
       document.body.dataset.vroomFocus = next
       setFocused(next === id)
     }
     // Cmd+ / Cmd- / Cmd0 from main.tsx, for whichever panel has the keyboard.
-    const onZoom = (event: Event) => {
+    const onZoom = (step: number) => {
       if (document.body.dataset.vroomFocus !== id) return
-      const step = (event as CustomEvent<number>).detail
       if (owned) {
         zoom.current = step === 0 ? 0 : clampZoom(zoom.current + step)
         handle.setZoom(zoom.current)
@@ -677,22 +671,16 @@ function Shell({
       }
     }
     let noteTimer: ReturnType<typeof setTimeout> | undefined
-    const onNote = (event: Event) => {
+    const onNote = (note: string) => {
       if (document.body.dataset.vroomFocus !== id) return
-      setNote((event as CustomEvent<string>).detail)
+      setNote(note)
       clearTimeout(noteTimer)
       noteTimer = setTimeout(() => setNote(undefined), 4000)
     }
-    window.addEventListener('vroom-input', onInput)
-    window.addEventListener('vroom-focus', onFocus)
-    window.addEventListener('vroom-zoom', onZoom)
-    window.addEventListener('vroom-note', onNote)
+    const offBus = [on('input', onInput), on('focus', onFocus), on('zoom', onZoom), on('note', onNote)]
     if (document.body.dataset.vroomFocus === undefined && id === 'local') document.body.dataset.vroomFocus = id
     return () => {
-      window.removeEventListener('vroom-input', onInput)
-      window.removeEventListener('vroom-focus', onFocus)
-      window.removeEventListener('vroom-zoom', onZoom)
-      window.removeEventListener('vroom-note', onNote)
+      offBus.forEach((off) => off())
       clearTimeout(noteTimer)
       window.removeEventListener('focus', onPageFocus)
       window.removeEventListener('blur', onPageFocus)
@@ -748,7 +736,7 @@ function Shell({
   const toggleDictation = () => {
     if (dictation.current) return stopDictation()
     // One microphone, one panel at a time.
-    window.dispatchEvent(new CustomEvent('vroom-dictate', { detail: id }))
+    send('dictate', id)
     let spaced = false
     let lastBreak = false
     dictation.current = startDictation({
@@ -777,12 +765,11 @@ function Shell({
     })
   }
   useEffect(() => {
-    const onOther = (event: Event) => {
-      if ((event as CustomEvent<string>).detail !== id && dictation.current) stopDictation()
-    }
-    window.addEventListener('vroom-dictate', onOther)
+    const off = on('dictate', (other) => {
+      if (other !== id && dictation.current) stopDictation()
+    })
     return () => {
-      window.removeEventListener('vroom-dictate', onOther)
+      off()
       dictation.current?.stop()
     }
   }, [id])
@@ -830,7 +817,7 @@ function Shell({
           round: true,
           onPress: () => {
             focusPanel(id)
-            window.dispatchEvent(new CustomEvent('vroom-zoom', { detail: step }))
+            send('zoom', step)
           },
         }))
       : []),
@@ -848,7 +835,7 @@ function Shell({
             fg: '#f4efe6',
             onPress: () => {
               focusPanel(id)
-              window.dispatchEvent(new CustomEvent('vroom-keyboard'))
+              send('keyboard', undefined)
             },
           },
         ]

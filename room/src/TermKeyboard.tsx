@@ -5,6 +5,7 @@ import * as THREE from 'three'
 import { DragCatcher } from './DragCatcher'
 import { loadPrefs, savePrefs, type Layout } from './layout'
 import { layoutOf, placeAt } from './placement'
+import { send as sendEvent } from './bus'
 
 // A keyboard for terminal work, drawn in the room. The Quest's own keyboard
 // has no Esc, no Ctrl, no arrows, and covers the view; this one sits below
@@ -51,7 +52,7 @@ const SHIFTED: Record<string, string> = {
 }
 
 function type(bytes: string) {
-  window.dispatchEvent(new CustomEvent('vroom-input', { detail: bytes }))
+  sendEvent('input', bytes)
 }
 
 /** Bytes for a character key under the current modifiers, as a terminal expects. */

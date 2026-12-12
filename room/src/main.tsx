@@ -5,6 +5,7 @@ import { XRDevice, metaQuest3 } from 'iwer'
 import { DevUI } from '@iwer/devui'
 import { App } from './App'
 import { pairWithCode, pairWithTicket, pairingCode, withCode } from './auth'
+import { on, send } from './bus'
 import { resetLayouts } from './layout'
 import { pullPrefs } from './sync'
 import { takeGrantedSessions } from './granted'
@@ -107,7 +108,7 @@ if (ticket) {
     }
   })
 } else if (!pairingCode()) askToPair()
-window.addEventListener('vroom-unpaired', askToPair)
+on('unpaired', askToPair)
 document.getElementById('pair-start')?.addEventListener('click', () => {
   if (status) status.textContent = 'Asking the Mac for a code…'
   pairWithCode(
@@ -149,7 +150,7 @@ document.getElementById('reset-layout')?.addEventListener('click', () => {
   location.reload()
 })
 
-const send = (text: string) => window.dispatchEvent(new CustomEvent('vroom-input', { detail: text }))
+const typeInto = (text: string) => send('input', text)
 
 // Bytes a terminal expects for keys that are not printable characters.
 const SPECIAL: Record<string, string> = {
@@ -275,13 +276,13 @@ window.addEventListener(
     const digit = /^Digit([1-9])$/.exec(event.code)
     if (digit && (event.metaKey || event.altKey) && !event.ctrlKey) {
       event.preventDefault()
-      window.dispatchEvent(new CustomEvent('vroom-panel-number', { detail: Number(digit[1]) }))
+      send('panel-number', Number(digit[1]))
       return
     }
     const zoom = zoomStep(event)
     if (zoom !== undefined) {
       event.preventDefault()
-      window.dispatchEvent(new CustomEvent('vroom-zoom', { detail: zoom }))
+      send('zoom', zoom)
       return
     }
     const bytes = translate(event)
@@ -296,13 +297,13 @@ window.addEventListener(
       // reported from inside the headset instead of silently doing nothing.
       if (!event.metaKey && !MODIFIERS.has(event.key)) {
         const note = `key ${event.key || '?'} · code ${event.code || '?'} · ${event.keyCode}`
-        window.dispatchEvent(new CustomEvent('vroom-note', { detail: note }))
+        send('note', note)
       }
       return
     }
     event.preventDefault()
     event.stopPropagation()
-    send(bytes)
+    typeInto(bytes)
   },
   { capture: true },
 )
