@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>io.devhost.vroom.page</string>
+
+  <!-- The page server: Vite on 4747, over HTTPS, on every interface so the
+       headset can reach it. It also forwards the bridge's sockets. -->
+  <key>ProgramArguments</key>
+  <array>
+    <string>/opt/homebrew/bin/node</string>
+    <string>node_modules/vite/bin/vite.js</string>
+    <string>--host</string>
+    <string>--port</string>
+    <string>4747</string>
+  </array>
+  <key>WorkingDirectory</key>
+  <string>/Users/skaag/workspace/devhost/vroom/room</string>
+
+  <!-- launchd starts jobs with a bare PATH; mkcert and node live in Homebrew. -->
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+    <key>LANG</key>
+    <string>en_US.UTF-8</string>
+  </dict>
+
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+  <!-- A crash loop (port held by a stray process) retries every 5s, not in a spin. -->
+  <key>ThrottleInterval</key>
+  <integer>5</integer>
+
+  <key>StandardOutPath</key>
+  <string>/Users/skaag/Library/Logs/vroom-page.log</string>
+  <key>StandardErrorPath</key>
+  <string>/Users/skaag/Library/Logs/vroom-page.log</string>
+</dict>
+</plist>

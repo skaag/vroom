@@ -1,0 +1,16 @@
+{
+  "name": "vroom",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "VROOM's services on this Mac: the VROOM menu-bar app, and the `vroom` command.",
+  "bin": {
+    "vroom": "src/cli.ts"
+  },
+  "dependencies": {
+    "qrcode": "1.5.4"
+  },
+  "devDependencies": {
+    "@types/qrcode": "^1.5.6"
+  }
+}

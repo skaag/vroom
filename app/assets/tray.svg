@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="44" height="44" viewBox="0 0 44 44">
+  <!-- A template image: only its shape counts, macOS colours it. The headset
+       and its strap, with the eyes and the smile cut out. -->
+  <defs>
+    <mask id="face">
+      <rect width="44" height="44" fill="#fff"/>
+      <ellipse cx="16.5" cy="24.2" rx="2.6" ry="3.3" fill="#000"/>
+      <ellipse cx="27.5" cy="24.2" rx="2.6" ry="3.3" fill="#000"/>
+      <path d="M19.4 29.2 Q 22 31.6 24.6 29.2" fill="none" stroke="#000" stroke-width="1.9" stroke-linecap="round"/>
+    </mask>
+    <!-- A gap between the strap and the headset, so the two read apart. -->
+    <mask id="gap">
+      <rect width="44" height="44" fill="#fff"/>
+      <rect x="1" y="13.6" width="42" height="22.8" rx="11.4" fill="#000"/>
+    </mask>
+  </defs>
+  <path d="M8 21 C 8 7, 36 7, 36 21" fill="none" stroke="#000" stroke-width="2.6" stroke-linecap="round" mask="url(#gap)"/>
+  <rect x="3" y="16" width="38" height="18" rx="9" fill="#000" mask="url(#face)"/>
+</svg>

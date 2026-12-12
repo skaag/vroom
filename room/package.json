@@ -1,0 +1,37 @@
+{
+  "name": "vroom-room",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@iwer/devui": "^2.4.0",
+    "@iwer/sem": "^2.4.0",
+    "@react-three/drei": "10.0.0",
+    "@react-three/fiber": "9.1.2",
+    "@react-three/handle": "^6.6.30",
+    "@react-three/xr": "^6.6.30",
+    "@xterm/addon-canvas": "^0.7.0",
+    "@xterm/addon-fit": "^0.10.0",
+    "@xterm/xterm": "^5.5.0",
+    "iwer": "^2.4.0",
+    "node-pty": "^1.1.0",
+    "react": "19.2.7",
+    "react-dom": "19.2.7",
+    "three": "0.170.0",
+    "ws": "^8.18.3"
+  },
+  "devDependencies": {
+    "@types/react": "19.2.7",
+    "@types/react-dom": "19.2.3",
+    "@types/three": "0.170.0",
+    "@types/ws": "^8.18.1",
+    "@vitejs/plugin-react": "4.5.2",
+    "typescript": "5.8.3",
+    "vite": "6.3.5",
+    "vite-plugin-mkcert": "1.17.8"
+  },
+  "scripts": {
+    "dev": "vite --host",
+    "build": "tsc -b && vite build",
+    "preview": "vite preview --host"
+  }
+}

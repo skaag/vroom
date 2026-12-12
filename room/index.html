@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Vroom</title>
+  </head>
+  <body>
+    <div id="overlay">
+      <button id="enter">Enter VR</button>
+      <button id="reset-layout">Reset layout</button>
+      <span id="status"></span>
+      <form id="pair" hidden>
+        <button type="button" id="pair-start">Pair this browser</button>
+        <span id="pair-prompt"></span>
+        <input id="pair-code" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="one-time-code" hidden />
+        <button type="submit" id="pair-send" hidden>OK</button>
+      </form>
+      <!-- Takes the keyboard focus when a panel is pinched, so a physical
+           keyboard types into it. Deliberately not editable: the Quest opens
+           its own on-screen keyboard for anything editable, whatever
+           inputmode says. Vroom's keyboard is drawn in the room instead. -->
+      <div id="key-sink" tabindex="-1" aria-label="terminal keyboard focus"></div>
+    </div>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

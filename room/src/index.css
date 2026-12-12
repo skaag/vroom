@@ -1,0 +1,138 @@
+/* The terminals' font (term.ts): DejaVu Sans Mono, under the Bitstream Vera
+   licence (public/assets/fonts/DejaVu-LICENSE.txt). */
+@font-face {
+  font-family: 'VROOM Mono';
+  src: url('/assets/fonts/DejaVuSansMono.ttf') format('truetype');
+  font-weight: normal;
+  font-display: block;
+}
+@font-face {
+  font-family: 'VROOM Mono';
+  src: url('/assets/fonts/DejaVuSansMono-Bold.ttf') format('truetype');
+  font-weight: bold;
+  font-display: block;
+}
+/* Symbols DejaVu Sans Mono lacks, which Claude Code and friends draw
+   (⏺ ⏵ ⎇ ※ ⧉, and the status line's rounded separators), each trimmed to the
+   symbol ranges. Noto: SIL Open Font License (Noto-OFL.txt); DejaVu Sans:
+   as above; the separators from Hack Nerd Font (MIT). Braille and ⎿ are
+   drawn, not taken from a font (term.ts). */
+@font-face {
+  font-family: 'VROOM Symbols';
+  src: url('/assets/fonts/NotoSansSymbols2-symbols.woff2') format('woff2');
+  font-display: block;
+}
+@font-face {
+  font-family: 'VROOM Symbols 2';
+  src: url('/assets/fonts/DejaVuSans-symbols.woff2') format('woff2');
+  font-display: block;
+}
+@font-face {
+  font-family: 'VROOM Math';
+  src: url('/assets/fonts/NotoSansMath-symbols.woff2') format('woff2');
+  font-display: block;
+}
+@font-face {
+  font-family: 'VROOM Powerline';
+  src: url('/assets/fonts/HackNerd-powerline.woff2') format('woff2');
+  font-display: block;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  height: 100%;
+  background: #1a1612;
+  color: #f4efe6;
+  font-family: system-ui, sans-serif;
+}
+
+#root {
+  display: flex;
+  flex-direction: column;
+}
+
+#overlay {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+}
+
+/* The overlay lets clicks through to the room; its controls take them back. */
+button {
+  pointer-events: auto;
+}
+
+#status {
+  margin-left: 12px;
+  color: #e8b4a0;
+}
+
+button {
+  margin: 12px;
+  padding: 12px 18px;
+  font-size: 18px;
+  background: #f4efe6;
+  color: #1a1612;
+  border: 0;
+  border-radius: 6px;
+}
+
+/* xterm's own canvases must not inherit this. It collapses them. */
+#root > canvas {
+  flex: 1;
+  min-height: 0;
+}
+
+/* The canvases each panel paints into. The room shows them as textures;
+   on the page itself they would only be clutter. */
+.vroom-screen {
+  display: none;
+  position: fixed;
+  bottom: 12px;
+  width: 368px;
+  height: 220px;
+  z-index: 5;
+  background: #16130f;
+  border: 1px solid #cbbfa8;
+}
+
+/* Shown until this browser has the bridge's pairing code. */
+#pair {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 12px;
+}
+#pair[hidden] {
+  display: none;
+}
+#pair [hidden] {
+  display: none;
+}
+#pair input {
+  width: 4.5em;
+  text-align: center;
+  font-size: 22px;
+  padding: 10px;
+  font-size: 16px;
+  letter-spacing: 0.1em;
+  background: #16130f;
+  color: #f4efe6;
+  border: 1px solid #e8b4a0;
+  border-radius: 6px;
+}
+
+/* Focus target for a physical keyboard: present, focusable, invisible. */
+#key-sink {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  outline: none;
+  pointer-events: none;
+}

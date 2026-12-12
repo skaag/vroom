@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>io.devhost.vroom.bridge</string>
+
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/bin/python3</string>
+    <string>pty/bridge.py</string>
+  </array>
+  <key>WorkingDirectory</key>
+  <string>/Users/skaag/workspace/devhost/vroom/room</string>
+
+  <!-- launchd starts jobs with a bare PATH. tmux lives in Homebrew. -->
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+    <key>SHELL</key>
+    <string>/bin/zsh</string>
+    <key>LANG</key>
+    <string>en_US.UTF-8</string>
+  </dict>
+
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+  <!-- A crash loop (port held by a stray process) retries every 5s, not in a spin. -->
+  <key>ThrottleInterval</key>
+  <integer>5</integer>
+
+  <key>StandardOutPath</key>
+  <string>/Users/skaag/Library/Logs/vroom-bridge.log</string>
+  <key>StandardErrorPath</key>
+  <string>/Users/skaag/Library/Logs/vroom-bridge.log</string>
+</dict>
+</plist>

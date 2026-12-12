@@ -1,0 +1,23 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+build/
+artifacts/
+app/.hutch/
+
+# Local machine files
+.DS_Store
+*.log
+.remember/
+ccxai.sh
+
+# Compiled from room/pty/windows/main.swift by build.sh
+room/pty/vroom-windows
+
+# Not redistributable (Sketchfab Standard license) - see room/public/assets/CREDITS.md
+room/public/assets/loft.glb
+
+# TypeScript incremental build info
+*.tsbuildinfo
