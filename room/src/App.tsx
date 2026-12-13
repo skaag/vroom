@@ -5,6 +5,8 @@ import { Handle, defaultApply, type HandleState } from '@react-three/handle'
 import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { SessionsBoard } from './Board'
+import { FloorRing } from './FloorRing'
+import { KeyboardWindow } from './KeyboardWindow'
 import { DragCatcher } from './DragCatcher'
 import { KeyCards } from './KeyCards'
 import { TermKeyboard } from './TermKeyboard'
@@ -19,8 +21,8 @@ import { loadPrefs, savePrefs, type World as RoomChoice } from './layout'
 import { layoutOf, placeAt } from './placement'
 import { on, send } from './bus'
 import { loadOpen, saveOpen, urlFor, useCatalog, type PanelSpec } from './sessions'
-import { startDictation, type Dictation, type DictationState } from './dictate'
 import { clampZoom, openTerm, panelSize, type PaneMeta, type TermHandle } from './term'
+import { usePanelDictation } from './panelDictation'
 import { nextTheme, themeNamed } from './themes'
 
 // Height is fixed, so text stays the size you can read. Width follows the
@@ -210,241 +212,6 @@ function Shell3D() {
   )
 }
 
-// Hands in typing position: level, a keyboard's width apart, well below the
-// head. Tuned by eye; adjust once there is a desk in the room.
-const TYPING = { minApart: 0.12, maxApart: 0.6, minBelowHead: 0.25, maxTilt: 0.1 }
-
-// A see-through window onto the physical keyboard.
-//
-// Meta's keyboard passthrough is a native OpenXR feature, and its system
-// version only runs in Horizon Home. WebXR has no keyboard tracking. What it
-// does have is passthrough behind transparent pixels, and hand tracking. So
-// the room stays opaque, and this box writes transparent pixels wherever it
-// covers the screen. It moves under your hands whenever they come down into
-// typing position, and stays where it last saw them when you pick the
-// controllers back up, so the keyboard is easy to find again.
-function KeyboardWindow({ enabled }: { enabled: boolean }) {
-  const box = useRef<THREE.Mesh>(null)
-  const seen = useRef(false)
-  const [left, right, head, target] = useState(() => [
-    new THREE.Vector3(),
-    new THREE.Vector3(),
-    new THREE.Vector3(),
-    new THREE.Vector3(),
-  ])[0]
-  const [facing] = useState(() => new THREE.Quaternion())
-  const [leftSeen, rightSeen] = useState(() => [new THREE.Vector3(), new THREE.Vector3()])[0]
-
-  useFrame((state, delta) => {
-    const mesh = box.current
-    if (!mesh) return
-    mesh.visible = enabled && seen.current
-    const frame = state.gl.xr.getFrame() as XRFrame | null
-    const space = state.gl.xr.getReferenceSpace()
-    if (!frame || !space || !frame.getJointPose) return
-
-    const viewer = frame.getViewerPose(space)
-    if (!viewer) return
-    const at = viewer.transform.position
-    head.set(at.x, at.y, at.z)
-    const turn = viewer.transform.orientation
-    // Measured from your head, not the floor, so it works lying down too:
-    // "below" is toward your chin, "level" is level across your eyes.
-    facing.set(turn.x, turn.y, turn.z, turn.w).invert()
-
-    let hands = 0
-    for (const source of frame.session.inputSources) {
-      const joint = source.hand?.get('middle-finger-metacarpal')
-      const pose = joint && frame.getJointPose(joint, space)
-      if (!pose) continue
-      const p = pose.transform.position
-      ;(source.handedness === 'left' ? left : right).set(p.x, p.y, p.z)
-      hands += 1
-    }
-    if (hands < 2) return
-
-    const apart = left.distanceTo(right)
-    const knuckles = target.copy(left).add(right).multiplyScalar(0.5)
-    leftSeen.copy(left).sub(head).applyQuaternion(facing)
-    rightSeen.copy(right).sub(head).applyQuaternion(facing)
-    const typing =
-      apart > TYPING.minApart &&
-      apart < TYPING.maxApart &&
-      -(leftSeen.y + rightSeen.y) / 2 > TYPING.minBelowHead &&
-      Math.abs(leftSeen.y - rightSeen.y) < TYPING.maxTilt
-    if (!typing) return
-
-    // Keys sit a few centimetres under the knuckles.
-    knuckles.y -= 0.03
-    const yaw = Math.atan2(-(right.z - left.z), right.x - left.x)
-    if (!seen.current) {
-      mesh.position.copy(knuckles)
-      mesh.rotation.set(0, yaw, 0)
-      seen.current = true
-    } else {
-      const k = 1 - Math.exp(-delta * 6)
-      mesh.position.lerp(knuckles, k)
-      mesh.rotation.y += (yaw - mesh.rotation.y) * k
-    }
-  })
-
-  return (
-    // Around your hands by design, so it must not catch them.
-    <mesh ref={box} visible={false} renderOrder={10} pointerEvents="none">
-      <boxGeometry args={[0.6, 0.14, 0.32]} />
-      {/* NoBlending writes rgba(0,0,0,0) as is: a transparent pixel, which
-          the compositor fills with passthrough. */}
-      <meshBasicMaterial color="black" transparent opacity={0} blending={THREE.NoBlending} depthWrite={false} />
-    </mesh>
-  )
-}
-
-
-// A ring on the floor around your feet: look down to find it. It follows
-// you around the room, turning with you so its buttons stay in front.
-// Buttons: the physical keyboard's see-through window, on or off; which room
-// you are in; reloading the page (see below); and leaving immersive mode, which takes a second pinch within 3 s, so a stray pinch
-// at the floor cannot end the session.
-const RING = { inner: 0.36, outer: 0.44, button: 0.075 }
-
-function FloorRing({
-  passthrough,
-  onPassthrough,
-  onExit,
-  world,
-  onWorld,
-  onReload,
-}: {
-  passthrough: boolean
-  onPassthrough: () => void
-  onExit: () => void
-  world: RoomChoice
-  onWorld: () => void
-  onReload: () => void
-}) {
-  const group = useRef<THREE.Group>(null)
-  const eye = useMemo(() => new THREE.Vector3(), [])
-  const look = useMemo(() => new THREE.Vector3(), [])
-  const [arming, setArming] = useState(false)
-  const disarm = useRef<ReturnType<typeof setTimeout>>(undefined)
-  useEffect(() => () => clearTimeout(disarm.current), [])
-
-  useFrame(({ camera }) => {
-    const g = group.current
-    if (!g) return
-    camera.getWorldPosition(eye)
-    camera.getWorldDirection(look).setY(0)
-    if (look.lengthSq() < 1e-6) look.set(0, 0, -1)
-    look.normalize()
-    // Centred a little ahead of your eyes: about where your feet are.
-    const at = eye.clone().addScaledVector(look, 0.08)
-    at.y = 0.01
-    g.position.lerp(at, 0.05)
-    const yaw = Math.atan2(-look.x, -look.z)
-    let turn = yaw - g.rotation.y
-    turn = Math.atan2(Math.sin(turn), Math.cos(turn))
-    g.rotation.y += turn * 0.05
-  })
-
-  // On the front of the ring, left and right of straight ahead.
-  const spot = (degrees: number): [number, number, number] => {
-    const a = THREE.MathUtils.degToRad(degrees)
-    const r = (RING.inner + RING.outer) / 2
-    return [Math.sin(a) * r, 0.002, -Math.cos(a) * r]
-  }
-  const buttons = [
-    {
-      key: 'passthrough',
-      at: spot(-45),
-      colour: passthrough ? '#8a7a52' : '#3a3228',
-      label: passthrough ? 'physical\nkeyboard on' : 'physical\nkeyboard off',
-      onPress: onPassthrough,
-    },
-    // Which room you are in: the loft or the house. Remembered.
-    {
-      key: 'world',
-      at: spot(-15),
-      colour: '#3a3228',
-      label: `room\n${world}`,
-      onPress: onWorld,
-    },
-    // Reload the room without leaving immersive mode: everything in it is
-    // built again (panels reconnect, models reload), but the page stays, so
-    // the session does. A page reload ended it, and the Quest's Resume did
-    // not always bring it back. Code changes arrive live anyway (Vite).
-    {
-      key: 'reload',
-      at: spot(15),
-      colour: '#3a3228',
-      label: 'reload',
-      onPress: onReload,
-    },
-    {
-      key: 'exit',
-      at: spot(45),
-      colour: arming ? '#b8392b' : '#5a2a22',
-      label: arming ? 'pinch again\nto exit' : 'exit',
-      onPress: () => {
-        if (arming) {
-          clearTimeout(disarm.current)
-          setArming(false)
-          onExit()
-          return
-        }
-        setArming(true)
-        disarm.current = setTimeout(() => setArming(false), 3000)
-      },
-    },
-  ]
-
-  return (
-    <group ref={group}>
-      {/* Drawn over whatever is on the floor (a cushion, in the loft):
-          no depth test, and drawn late. */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} pointerEvents="none" renderOrder={20}>
-        <ringGeometry args={[RING.inner, RING.outer, 96]} />
-        <meshBasicMaterial color="#f4efe6" transparent opacity={0.35} depthTest={false} />
-      </mesh>
-      {buttons.map((button) => (
-        <group
-          key={button.key}
-          position={button.at}
-          onClick={(event) => {
-            event.stopPropagation()
-            button.onPress()
-          }}
-        >
-          {/* A disc on the ring, face up, its text upright as you look down. */}
-          <mesh rotation={[-Math.PI / 2, 0, 0]} renderOrder={21}>
-            <circleGeometry args={[RING.button, 48]} />
-            <meshBasicMaterial color={button.colour} depthTest={false} />
-          </mesh>
-          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.0005, 0]} pointerEvents="none" renderOrder={22}>
-            <ringGeometry args={[RING.button - 0.006, RING.button, 48]} />
-            <meshBasicMaterial color="#f4efe6" depthTest={false} />
-          </mesh>
-          <Text
-            position={[0, 0.001, 0]}
-            rotation={[-Math.PI / 2, 0, 0]}
-            fontSize={0.018}
-            color="#f4efe6"
-            anchorX="center"
-            anchorY="middle"
-            textAlign="center"
-            maxWidth={RING.button * 1.8}
-            renderOrder={23}
-            material-depthTest={false}
-          >
-            {button.label}
-          </Text>
-        </group>
-      ))}
-    </group>
-  )
-}
-
-
-
 // Default places. The first two panels sit side by side, growing outward
 // from a small gap in the middle, so a wide pane never slides under its
 // neighbour. The third stands to the left of the first, turned to face you.
@@ -567,13 +334,9 @@ function Shell({
   // A pointer is on the title row: shows the controls that are otherwise
   // hidden to keep the room quiet. Lingers a moment after.
   const [near, setNear] = useState(false)
-  // Dictation into this panel: what is said is typed here, phrase by
-  // phrase, and Enter is left to you.
-  const dictation = useRef<Dictation>(undefined)
   // What runs in this panel, for dictation to read when a phrase arrives.
   const agent = useRef<string | null | undefined>(undefined)
   agent.current = meta?.agent
-  const [hearing, setHearing] = useState<{ state: DictationState; partial: string; detail?: string }>()
   const farTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const anisotropy = useThree((state) => state.gl.capabilities.getMaxAnisotropy())
   // A panel opened from the Sessions board is focused before it mounts, so
@@ -735,51 +498,7 @@ function Shell({
     savePrefs(id, { theme: next.name })
   }
 
-  const stopDictation = () => {
-    dictation.current?.stop()
-    dictation.current = undefined
-    setHearing(undefined)
-  }
-  const toggleDictation = () => {
-    if (dictation.current) return stopDictation()
-    // One microphone, one panel at a time.
-    send('dictate', id)
-    let spaced = false
-    let lastBreak = false
-    dictation.current = startDictation({
-      onState: (next, detail) => {
-        setHearing((current) => ({ state: next, partial: current?.partial ?? '', detail }))
-        if (next === 'error') {
-          dictation.current = undefined
-          setTimeout(() => setHearing(undefined), 4000)
-        }
-      },
-      onPartial: (partial) => setHearing((current) => current && { ...current, partial }),
-      onFinal: (said) => {
-        setHearing((current) => current && { ...current, partial: '' })
-        if (!said) return
-        // "New line" arrives as a line feed (Ctrl+J). Claude Code reads that
-        // as a line break in its prompt; a shell would run the line, so
-        // anywhere else it is a space. Enter is never pressed.
-        const text = agent.current === 'claude' ? said : said.replace(/\n/g, ' ')
-        // A space between phrases, as you would type it; none after a line
-        // break or before punctuation said on its own ("period").
-        const joined = spaced && !lastBreak && !/^[.,!?;:\n]/.test(text) ? ` ${text}` : text
-        terminal.current?.send(joined)
-        spaced = true
-        lastBreak = text.endsWith('\n')
-      },
-    })
-  }
-  useEffect(() => {
-    const off = on('dictate', (other) => {
-      if (other !== id && dictation.current) stopDictation()
-    })
-    return () => {
-      off()
-      dictation.current?.stop()
-    }
-  }, [id])
+  const { hearing, toggle: toggleDictation } = usePanelDictation(id, terminal, agent)
 
   const lit = focused && pageHasKeys
   const state = focused ? (pageHasKeys ? 'focused' : 'keys paused, pinch to resume') : status
