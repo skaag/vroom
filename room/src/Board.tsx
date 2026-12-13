@@ -123,6 +123,8 @@ export function SessionsBoard({
   open,
   onOpen,
   onFocus,
+  collapsed,
+  onCollapsed,
 }: {
   catalog: Catalog | undefined
   error: string | undefined
@@ -130,10 +132,11 @@ export function SessionsBoard({
   open: PanelSpec[]
   onOpen: (spec: PanelSpec, layout: Layout) => void
   onFocus: (id: string) => void
+  collapsed: boolean
+  onCollapsed: (next: boolean) => void
 }) {
   const camera = useThree((state) => state.camera)
   const [hover, setHover] = useState<string>()
-  const [collapsed, setCollapsed] = useState(() => loadPrefs('board').collapsed ?? false)
   const [dragging, setDragging] = useState(false)
   // The view controls (tilt and turn for lying down), shown above the header.
   const [viewing, setViewing] = useState(false)
@@ -229,9 +232,7 @@ export function SessionsBoard({
           position={[WIDTH / 2 - 0.24, -HEADER / 2, 0.002]}
           onClick={(event) => {
             event.stopPropagation()
-            const next = !collapsed
-            setCollapsed(next)
-            savePrefs('board', { collapsed: next })
+            onCollapsed(!collapsed)
           }}
         >
           <mesh>

@@ -1226,7 +1226,7 @@ class ITerm:
             uv = shutil.which("uv") or os.path.expanduser("~/.local/bin/uv")
             worker = os.path.join(os.path.dirname(os.path.abspath(__file__)), "iterm_worker.py")
             self.proc = await asyncio.create_subprocess_exec(
-                uv, "run", "--quiet", "--python", "3.12", "--with", "iterm2", "python", worker,
+                uv, "run", "--quiet", "--python", "3.12", "--with", "iterm2==2.30", "python", worker,
                 stdin=asyncio.subprocess.PIPE,
                 stdout=asyncio.subprocess.PIPE,
                 limit=1 << 24,  # one line is a whole screen

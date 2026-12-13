@@ -97,22 +97,27 @@ export type Catalog = {
 export function fetchCatalog(): Promise<Catalog> {
   return new Promise((resolve, reject) => {
     const socket = openSocket(`wss://${location.host}/catalog`)
+    let settled = false
+    const settle = (finish: () => void) => {
+      if (settled) return
+      settled = true
+      finish()
+    }
     socket.addEventListener('message', (event) => {
-      resolve(JSON.parse(String(event.data)) as Catalog)
+      settle(() => resolve(JSON.parse(String(event.data)) as Catalog))
       socket.close()
     })
-    socket.addEventListener('error', () => reject(new Error('catalog unavailable')))
+    socket.addEventListener('error', () => settle(() => reject(new Error('catalog unavailable'))))
     socket.addEventListener('close', (event) => {
-      if (event.code === NOT_PAIRED) {
-        announceUnpaired()
-        reject(new Error('not paired'))
-      }
+      if (event.code === NOT_PAIRED) announceUnpaired()
+      settle(() => reject(new Error(event.code === NOT_PAIRED ? 'not paired' : 'catalog closed')))
     })
   })
 }
 
-/** The catalog, refreshed every 5 s: agent statuses change on their own. */
-export function useCatalog() {
+/** The catalog, refreshed every 5 s while `live`: agent statuses change on
+ * their own, but a folded board needs nothing. */
+export function useCatalog(live = true) {
   const [catalog, setCatalog] = useState<Catalog>()
   const [error, setError] = useState<string>()
   const refresh = useCallback(
@@ -126,9 +131,10 @@ export function useCatalog() {
     [],
   )
   useEffect(() => {
+    if (!live) return
     refresh()
     const timer = setInterval(refresh, 5000)
     return () => clearInterval(timer)
-  }, [refresh])
+  }, [refresh, live])
   return { catalog, error, refresh }
 }

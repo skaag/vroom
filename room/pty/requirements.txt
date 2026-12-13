@@ -1,4 +1,6 @@
 # Dependencies of the bridge (room/pty/bridge.py) on macOS system python3.
-# The workers run under `uv` with their own packages (iterm2, mlx-whisper);
-# see docs/DESIGN.md.
+# The workers run under `uv`, which resolves and caches their packages:
+#   iterm2       iterm_worker.py (pinned in bridge.py)
+#   mlx-whisper  whisper_worker.py
+# See docs/DESIGN.md.
 websockets>=15,<16

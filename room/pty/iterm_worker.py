@@ -83,7 +83,7 @@ def wide(ch):
     return bool(ch) and unicodedata.east_asian_width(ch[0]) in ("W", "F")
 
 
-def render(contents, cols, cursor=True):
+def render(contents, cols):
     """The screen as ANSI: every line placed explicitly, so a wide character
     counted differently on either side cannot shift the lines below it."""
     parts = ["\x1b[0m\x1b[H\x1b[2J"]
@@ -117,7 +117,7 @@ def render(contents, cols, cursor=True):
     top = contents.windowed_coord_range.coordRange.start.y
     row = min(max(at.y - top, 0), contents.number_of_lines - 1)
     parts.append(f"\x1b[{row + 1};{at.x + 1}H")
-    parts.append("\x1b[?25h" if cursor else "\x1b[?25l")
+    parts.append("\x1b[?25h")
     return "".join(parts)
 
 

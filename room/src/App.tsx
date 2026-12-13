@@ -29,7 +29,9 @@ const PANEL = { h: 0.66, y: 1.15, z: -1.5 }
 
 export function App({ store }: { store: XRStore }) {
   const [open, setOpen] = useState(loadOpen)
-  const { catalog, error, refresh } = useCatalog()
+  // The Sessions board, folded down to its header: nothing is polled then.
+  const [boardFolded, setBoardFolded] = useState(() => loadPrefs('board').collapsed ?? false)
+  const { catalog, error, refresh } = useCatalog(!boardFolded)
   // The terminal keyboard, and whether the physical one shows through. While
   // the terminal keyboard is up, the see-through window would only get in
   // its way, so it waits until the keyboard is put away.
@@ -175,6 +177,11 @@ export function App({ store }: { store: XRStore }) {
           error={error}
           refresh={refresh}
           open={open}
+          collapsed={boardFolded}
+          onCollapsed={(next) => {
+            setBoardFolded(next)
+            savePrefs('board', { collapsed: next })
+          }}
           onFocus={focusPanel}
           onOpen={(spec, layout) => {
             // Saved before the panel mounts, so it appears where you are
