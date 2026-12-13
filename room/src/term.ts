@@ -1,5 +1,5 @@
 import { Terminal } from '@xterm/xterm'
-import { announceUnpaired, NOT_PAIRED, withCode } from './auth'
+import { announceUnpaired, NOT_PAIRED, openSocket } from './auth'
 import { palette, THEMES, type Theme } from './themes'
 
 // The grid a panel starts with, and the cell it draws. Cells are drawn at
@@ -324,7 +324,7 @@ export function openTerm(
   const connect = () => {
     if (disposed) return
     onStatus(attempt === 0 ? 'connecting' : 'reconnecting')
-    const next = new WebSocket(withCode(url))
+    const next = openSocket(url)
     socket = next
     next.binaryType = 'arraybuffer'
     next.addEventListener('open', () => {

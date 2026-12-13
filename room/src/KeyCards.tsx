@@ -7,7 +7,7 @@ import { ALCOVE, ROOM } from './Room'
 import { DragCatcher } from './DragCatcher'
 import { loadPrefs, savePrefs, type Layout, type World } from './layout'
 import { layoutOf, placeAt } from './placement'
-import { withCode } from './auth'
+import { openSocket } from './auth'
 import type { Catalog } from './sessions'
 
 type Key = Catalog['keys'][number]
@@ -59,7 +59,7 @@ const COPY_PILL = (() => {
 // Puts a key's public half on the Mac's clipboard (bridge.py, serve_keys).
 function copyPublicKey(fingerprint: string): Promise<void> {
   return new Promise((resolve, reject) => {
-    const socket = new WebSocket(withCode(`wss://${location.host}/keys`))
+    const socket = openSocket(`wss://${location.host}/keys`)
     socket.addEventListener('open', () => socket.send(JSON.stringify({ copy: fingerprint })))
     socket.addEventListener('message', (event) => {
       const reply = JSON.parse(String(event.data)) as { copied?: string; error?: string }

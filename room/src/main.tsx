@@ -4,7 +4,7 @@ import { createXRStore } from '@react-three/xr'
 import { XRDevice, metaQuest3 } from 'iwer'
 import { DevUI } from '@iwer/devui'
 import { App } from './App'
-import { pairWithCode, pairWithTicket, pairingCode, withCode } from './auth'
+import { openSocket, pairWithCode, pairWithTicket, savedToken } from './auth'
 import { on, send } from './bus'
 import { resetLayouts } from './layout'
 import { pullPrefs } from './sync'
@@ -107,7 +107,7 @@ if (ticket) {
       if (status) status.textContent = 'That QR code has expired: scan the new one in the VROOM app, or pair with a code.'
     }
   })
-} else if (!pairingCode()) askToPair()
+} else if (!savedToken()) askToPair()
 on('unpaired', askToPair)
 document.getElementById('pair-start')?.addEventListener('click', () => {
   if (status) status.textContent = 'Asking the Mac for a code…'
@@ -222,9 +222,9 @@ const MODIFIERS = new Set(['Shift', 'Control', 'Alt', 'Meta', 'CapsLock'])
 // which character: this may be a password going to an SSH host.
 let keylog: WebSocket | undefined
 function logKey(line: string) {
-  if (!pairingCode()) return
+  if (!savedToken()) return
   if (!keylog || keylog.readyState > WebSocket.OPEN) {
-    keylog = new WebSocket(withCode(`wss://${location.host}/keylog`))
+    keylog = openSocket(`wss://${location.host}/keylog`)
   }
   const socket = keylog
   if (socket.readyState === WebSocket.OPEN) socket.send(line)

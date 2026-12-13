@@ -4,7 +4,7 @@ import { Handle, defaultApply, type HandleState } from '@react-three/handle'
 import { XRLayer, useXRSessionFeatureEnabled } from '@react-three/xr'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
-import { announceUnpaired, NOT_PAIRED, withCode } from './auth'
+import { announceUnpaired, NOT_PAIRED, openSocket } from './auth'
 import { blitFor } from './blit'
 import { DragCatcher } from './DragCatcher'
 import { focusPanel } from './focus'
@@ -85,7 +85,7 @@ export function BrowserPanel({
     let closed = false
     let retry: ReturnType<typeof setTimeout> | undefined
     const connect = () => {
-      const ws = new WebSocket(withCode(url))
+      const ws = openSocket(url)
       ws.binaryType = 'arraybuffer'
       socket.current = ws
       ws.addEventListener('open', () => setStatus('live'))

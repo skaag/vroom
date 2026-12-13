@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { announceUnpaired, NOT_PAIRED, withCode } from './auth'
+import { announceUnpaired, NOT_PAIRED, openSocket } from './auth'
 import { pushPrefs } from './sync'
 
 // Which panels are open, and what each one is attached to. Kept in this
@@ -96,7 +96,7 @@ export type Catalog = {
 
 export function fetchCatalog(): Promise<Catalog> {
   return new Promise((resolve, reject) => {
-    const socket = new WebSocket(withCode(`wss://${location.host}/catalog`))
+    const socket = openSocket(`wss://${location.host}/catalog`)
     socket.addEventListener('message', (event) => {
       resolve(JSON.parse(String(event.data)) as Catalog)
       socket.close()

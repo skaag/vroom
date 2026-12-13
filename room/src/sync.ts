@@ -1,4 +1,4 @@
-import { pairingCode, withCode } from './auth'
+import { openSocket, savedToken } from './auth'
 
 // Room settings live in the browser (fast, works offline) and on the bridge
 // (bridge.py, serve_prefs), because a browser's storage belongs to one
@@ -24,7 +24,7 @@ function snapshot(): Record<string, string> {
 
 function connect(): WebSocket {
   if (socket && socket.readyState <= WebSocket.OPEN) return socket
-  socket = new WebSocket(withCode(`wss://${location.host}/prefs`))
+  socket = openSocket(`wss://${location.host}/prefs`)
   return socket
 }
 
@@ -33,7 +33,7 @@ function connect(): WebSocket {
  * it ours if it has none. Gives up after 2 s and uses the browser's copy.
  */
 export function pullPrefs(): Promise<void> {
-  if (!pairingCode()) return Promise.resolve()
+  if (!savedToken()) return Promise.resolve()
   return new Promise((resolve) => {
     const done = setTimeout(resolve, 2000)
     const ws = connect()

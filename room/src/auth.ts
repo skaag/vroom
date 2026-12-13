@@ -5,7 +5,7 @@ import { send } from './bus'
 
 const KEY = 'vroom.token'
 
-export function pairingCode(): string {
+export function savedToken(): string {
   try {
     return localStorage.getItem(KEY) ?? ''
   } catch {
@@ -81,8 +81,11 @@ function browserLabel() {
   return /OculusBrowser|Quest/i.test(navigator.userAgent) ? 'Quest Browser' : 'desktop browser'
 }
 
-export function withCode(url: string): string {
-  return `${url}${url.includes('?') ? '&' : '?'}token=${encodeURIComponent(pairingCode())}`
+/** Open a bridge socket. The saved key goes as a WebSocket subprotocol (a
+ * header), so it never lands in a URL, a log, or browser history. */
+export function openSocket(url: string): WebSocket {
+  const token = savedToken()
+  return token ? new WebSocket(url, [token]) : new WebSocket(url)
 }
 
 /** Close code the bridge uses when the pairing code is wrong or missing. */

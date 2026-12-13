@@ -1,4 +1,4 @@
-import { withCode } from './auth'
+import { openSocket } from './auth'
 
 // Dictation: the headset's microphone, transcribed on the Mac (bridge.py,
 // serve_dictate, with Whisper). The page cuts speech into phrases at your
@@ -35,7 +35,7 @@ export function startDictation(handlers: {
   let stopped = false
   let stream: MediaStream | undefined
   let context: AudioContext | undefined
-  const socket = new WebSocket(withCode(`wss://${location.host}/dictate`))
+  const socket = openSocket(`wss://${location.host}/dictate`)
   socket.binaryType = 'arraybuffer'
   handlers.onState('starting')
 

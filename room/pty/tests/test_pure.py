@@ -3,6 +3,7 @@
 Run from the repo root:  /usr/bin/python3 -m unittest discover -s room/pty/tests -v
 """
 
+import json
 import os
 import struct
 import sys
@@ -108,6 +109,19 @@ class PickPane(unittest.TestCase):
 
     def test_none(self):
         self.assertIsNone(bridge.pick_pane([]))
+
+
+class Subprotocol(unittest.TestCase):
+    def test_echoes_only_a_known_key(self):
+        devices = {bridge.digest("good"): {"label": "test", "paired": "2026-12-12"}}
+        with open(bridge.DEVICES_FILE, "w") as f:
+            json.dump(devices, f)
+        self.assertEqual(bridge.select_subprotocol(None, ["nope", "good"]), "good")
+        self.assertIsNone(bridge.select_subprotocol(None, ["nope"]))
+        self.assertEqual(bridge.select_subprotocol(None, [bridge.MASTER]), bridge.MASTER)
+
+    def test_no_offers(self):
+        self.assertIsNone(bridge.select_subprotocol(None, []))
 
 
 class Frames(unittest.TestCase):

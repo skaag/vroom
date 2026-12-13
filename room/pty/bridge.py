@@ -116,6 +116,17 @@ def token_ok(offered):
     return device_label(offered) is not None
 
 
+def select_subprotocol(connection, subprotocols):
+    """The page offers its saved key as a WebSocket subprotocol: a header,
+    not a URL, so the key never lands in a log or browser history. Echo an
+    offered key back only if it belongs to a paired device (or is master).
+    """
+    for offered in subprotocols:
+        if device_label(offered) is not None:
+            return offered
+    return None
+
+
 def authorized(handler, lasting=False):
     """Close any connection that does not carry a key (4401).
 
@@ -129,7 +140,10 @@ def authorized(handler, lasting=False):
 
     async def guarded(ws):
         query = parse_qs(urlparse(ws.request.path).query)
-        label = device_label((query.get("token") or [""])[0].strip())
+        # The key comes as a subprotocol (a header); the query string is
+        # still accepted for scripts and older pages.
+        offered = ws.subprotocol or (query.get("token") or [""])[0].strip()
+        label = device_label(offered)
         if label is None:
             print(f"refused {ws.remote_address}: not paired", flush=True)
             await ws.close(4401, "not paired")
@@ -1653,6 +1667,8 @@ async def main():
     async with contextlib.AsyncExitStack() as stack:
         for handler, port, options, needs_key, lasting in SOCKETS:
             wired = authorized(handler, lasting) if needs_key else handler
+            if needs_key:
+                options = {**options, "select_subprotocol": select_subprotocol}
             server = await websockets.serve(wired, "127.0.0.1", port, **options)
             stack.push_async_exit(server)
         print(f"pty on ws://127.0.0.1:{PORT}", flush=True)
