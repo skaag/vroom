@@ -1,6 +1,7 @@
 import { execSync } from 'node:child_process'
 import { networkInterfaces } from 'node:os'
 import { defineConfig } from 'vite'
+import type { Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import mkcert from 'vite-plugin-mkcert'
 
@@ -50,8 +51,40 @@ function followNetwork() {
   }
 }
 
+// The policy for the built app. Dev is left alone: Vite serves inline
+// snippets for HMR that a strict policy would refuse. 'unsafe-inline' for
+// styles is what three.js and xterm need for the style attributes they set;
+// scripts get no inline exception (the mic worklet is a real file, tap.js).
+const CSP = [
+  "default-src 'self'",
+  // 'wasm-unsafe-eval' only allows WebAssembly compilation, not eval of JS.
+  // blob: is troika's text worker, which loads its own module from a blob.
+  "script-src 'self' 'wasm-unsafe-eval' blob:",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob:",
+  "font-src 'self'",
+  // blob: for the GLB's embedded textures; 'self' covers the bridge's wss.
+  // jsdelivr is troika's font fallback (unicode-font-resolver's codepoint
+  // index): the only outside contact the room makes.
+  "connect-src 'self' blob: https://cdn.jsdelivr.net",
+  // troika lays text out in a worker made from a blob.
+  "worker-src 'self' blob:",
+  "object-src 'none'",
+  "base-uri 'none'",
+].join('; ')
+
+function contentSecurity(): Plugin {
+  return {
+    name: 'vroom-csp',
+    apply: 'build',
+    transformIndexHtml(html) {
+      return html.replace('<head>', `<head>\n    <meta http-equiv="Content-Security-Policy" content="${CSP}" />`)
+    },
+  }
+}
+
 export default defineConfig({
-  plugins: [react(), mkcert({ hosts: hosts() }), followNetwork()],
+  plugins: [react(), mkcert({ hosts: hosts() }), followNetwork(), contentSecurity()],
   // main.tsx awaits the bridge's saved prefs before the first render, and the
   // room already needs a modern browser (WebXR). esnext keeps that top-level
   // await instead of failing the build on the default es2020 target.

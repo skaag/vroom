@@ -1,0 +1,16 @@
+{
+  "mcp": {
+    "servers": {
+      "sculta": {
+        "type": "local",
+        "command": [
+          "npx",
+          "-y",
+          "-p",
+          "sculta-3d",
+          "sculta-mcp"
+        ]
+      }
+    }
+  }
+}

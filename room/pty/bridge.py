@@ -1,13 +1,20 @@
-"""One local zsh, framed over a WebSocket.
+"""The bridge: local services for the room, on 127.0.0.1 only.
 
-node-pty's prebuild fails to spawn on the Node this machine runs (26.8.2).
-Python's pty module does not have that problem. Frame format, both ways:
+node-pty's prebuild fails to spawn on the Node this machine runs (26.8.2);
+Python's pty module does not have that problem. One process serves every
+socket the room needs (the SOCKETS table at the bottom): shells and SSH in
+PTYs, tmux control mode, the Herdr and iTerm2 APIs, the room's Chrome, Mac
+window capture, dictation (Whisper), key cards, prefs, and pairing. Each
+connection must carry a paired key except the pairing socket (authorized).
+
+Frames, both ways on the terminal sockets:
 
     4 byte big-endian length, then that many bytes.
 
-Client to server: those bytes are written to the PTY. The first frame may be
-the text "resize <cols> <rows>". Anything else is input.
-Server to client: PTY output, unmodified.
+Client to server: those bytes are written to the PTY (or tmux pane, or
+Herdr/iTerm2 input). A frame may be the text "resize <cols> <rows>".
+Server to client: PTY output, unmodified. tmux, Herdr and iTerm2 send
+"VROOM size <cols> <rows>" and repaints between their own frames.
 """
 
 import asyncio

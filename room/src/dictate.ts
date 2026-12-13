@@ -1,4 +1,5 @@
 import { openSocket } from './auth'
+import tapUrl from './tap.js?url'
 
 // Dictation: the headset's microphone, transcribed on the Mac (bridge.py,
 // serve_dictate, with Whisper). The page cuts speech into phrases at your
@@ -14,18 +15,6 @@ const LONGEST = 250 // chunks: a phrase is cut at 25 s, Whisper reads 30 at most
 export type DictationState = 'starting' | 'loading' | 'listening' | 'hearing' | 'error'
 
 export type Dictation = { stop: () => void }
-
-// Collects the microphone in 128-sample blocks and hands them to the page.
-const WORKLET = `
-class Tap extends AudioWorkletProcessor {
-  process(inputs) {
-    const input = inputs[0] && inputs[0][0]
-    if (input) this.port.postMessage(input.slice(0))
-    return true
-  }
-}
-registerProcessor('vroom-tap', Tap)
-`
 
 export function startDictation(handlers: {
   onState: (state: DictationState, detail?: string) => void
@@ -70,9 +59,7 @@ export function startDictation(handlers: {
       if (stopped) return stop()
       // The browser resamples the microphone to 16 kHz, what Whisper wants.
       context = new AudioContext({ sampleRate: RATE })
-      const url = URL.createObjectURL(new Blob([WORKLET], { type: 'text/javascript' }))
-      await context.audioWorklet.addModule(url)
-      URL.revokeObjectURL(url)
+      await context.audioWorklet.addModule(tapUrl)
       const tap = new AudioWorkletNode(context, 'vroom-tap')
       context.createMediaStreamSource(stream).connect(tap)
 
