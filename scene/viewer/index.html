@@ -414,6 +414,8 @@
               material.needsUpdate = true
             }
             if (material.name === 'grass') sway(material)
+            // foliage is the bulk of the draw calls; skip it in the shadow pass
+            if (/^(tree_leaf|sakura)/.test(material.name)) node.castShadow = false
           }
         })
       }

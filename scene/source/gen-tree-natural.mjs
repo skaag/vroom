@@ -5,8 +5,8 @@
 import { writeFileSync } from 'node:fs'
 
 const OUT = '/var/folders/x8/qvmkv71x1mzcsn04ydl82lsc0000gn/T/opencode/desk-viewer/tree-rebuild.txt'
-const LEAVES_PER_CLUMP = 1 // one leaf per clump - blossoms dominate
-const BLOSSOMS_PER_FLOWER_PROTO = 10
+const LEAVES_PER_CLUMP = 4 // leaves per batched instance (one clump worth each)
+const BLOSSOMS_PER_FLOWER_PROTO = 40
 
 const hash = (i, s) => { const v = Math.sin(i * 12.9898 + s * 78.233) * 43758.5453; return v - Math.floor(v) }
 const jit = (h, a) => (h - 0.5) * 2 * a
@@ -163,11 +163,18 @@ for (const T of trees) {
   code.push(`${name('_twigs')} = ${name('_twigs')} | mat("bark_twig", color=(0.30, 0.20, 0.12), roughness=0.9)`)
 
   // leaf clump instances, split across the 3 protos
+  const BATCH = 4
+  const batches = []
+  for (let i = 0; i < clumps.length; i += BATCH) batches.push(clumps.slice(i, i + BATCH))
   const groups = [[], [], []]
-  clumps.forEach((c, ci) => {
-    const h = hash(ci, T.seed)
-    const rot = [-90 + jit(hash(ci + 1, T.seed), 55), jit(hash(ci + 2, T.seed), 40), h * 360].map((v) => +v.toFixed(0))
-    groups[ci % 3].push({ at: c.at.map((v) => +v.toFixed(4)), rot })
+  const flowerGroups = [[], []]
+  let fcount = 0
+  batches.forEach((batch, bi) => {
+    const at = batch[0].at.map((v) => +v.toFixed(4))
+    const rot = [-90 + jit(hash(bi + 1, T.seed), 55), jit(hash(bi + 2, T.seed), 40), hash(bi, T.seed) * 360].map((v) => +v.toFixed(0))
+    groups[bi % 3].push({ at, rot })
+    flowerGroups[bi % 2].push({ at, rot })
+    fcount += BLOSSOMS_PER_FLOWER_PROTO
   })
   groups.forEach((list, pi) => {
     if (!list.length) return
@@ -177,14 +184,6 @@ for (const T of trees) {
   })
 
   // blossoms: one per clump (1:10), batched into 4-blossom flower protos
-  const flowerGroups = [[], []]
-  let fcount = 0
-  clumps.forEach((c, ci) => {
-    const h = hash(ci, T.seed + 99)
-    const rot = [jit(hash(ci + 1, T.seed), 30), jit(hash(ci + 2, T.seed), 30), h * 360].map((v) => +v.toFixed(0))
-    flowerGroups[ci % 2].push({ at: c.at.map((v) => +v.toFixed(4)), rot })
-    fcount += BLOSSOMS_PER_FLOWER_PROTO
-  })
   flowerGroups.forEach((list, fi) => {
     if (!list.length) return
     const at = list.map((q) => `(${q.at.join(', ')})`).join(', ')
@@ -192,7 +191,7 @@ for (const T of trees) {
     code.push(`inst(_flw${fi}, at=[${at}], rot=[${rot}], name="${name('_flowers' + (fi ? '_b' : ''))}")`)
   })
 
-  summary.push(`tree${T.idx}: ${tubeId} tubes (L1=5), ${clumps.length} clumps -> ${clumps.length * LEAVES_PER_CLUMP} leaves, ${fcount} blossoms (leaves:blossoms 1:${(fcount / Math.max(1, clumps.length * LEAVES_PER_CLUMP)).toFixed(1)})`)
+  summary.push(`tree${T.idx}: ${tubeId} tubes, ${clumps.length} clumps -> ${batches.length * LEAVES_PER_CLUMP} leaves, ${fcount} blossoms (leaves:blossoms 1:${(fcount / Math.max(1, batches.length * LEAVES_PER_CLUMP)).toFixed(1)})`)
 }
 
 // ---------- bamboo: proper stalks with node rings and several leaves ----------
