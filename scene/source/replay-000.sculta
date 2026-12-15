@@ -1,0 +1,4 @@
+
+floor = box(2.2,1.6,0.04) | mat("tatami", color=(0.72,0.67,0.42), roughness=0.9)
+table = box(1.2,0.6,0.06) | move(0,0,0.33) | mat("walnut", color=(0.28,0.17,0.1), roughness=0.6)
+leg = cyl(0.025,0.30) | move(0.52,0.22,0.15) | mat("walnut", color=(0.28,0.17,0.1))

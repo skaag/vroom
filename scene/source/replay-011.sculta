@@ -1,0 +1,9 @@
+
+del("grass_ring"); del("grass_ring2"); del("grass_clump"); del("grass_clump2")
+_leaf0 = extrude2d([(0,0),(0.006,0.05),(0.004,0.09),(0,0.12),(-0.004,0.09),(-0.006,0.05)], 0, 0.0015)
+def blade(x, y, lean, turn, h) = _leaf0 | scale(1, h/0.12, 1) | rot(90, 0, 0) | rot(lean, 0, 0) | rot(0, 0, turn) | move(x, y, 0)
+_tuft = blade(0, 0, 12, 0, 0.14) | add(blade(0.03, 0.01, 28, 63, 0.10)) | add(blade(-0.025, 0.02, 6, 132, 0.16)) | add(blade(0.01, -0.03, 34, 34, 0.08)) | add(blade(-0.02, -0.02, 20, 178, 0.12)) | mat("grass", color=(0.30,0.46,0.18), roughness=0.8)
+grass_ring = _tuft | radial(26, r=2.1)
+grass_ring2 = _tuft | radial(34, r=2.55) | rot(0, 0, 4)
+grass_clump = _tuft | scale(1.6, 1.6, 1.6) | move(1.35, 0.55, 0)
+grass_clump2 = _tuft | scale(1.3, 1.3, 1.3) | move(-1.45, -0.2, 0)

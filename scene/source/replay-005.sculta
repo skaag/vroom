@@ -1,0 +1,5 @@
+
+probe_array = box(0.1,0.1,0.1) | array(3, step=(0.2,0,0))
+probe_radial = box(0.06,0.06,0.06) | radial(4, r=0.3)
+def tuft(x,y) = cone(0.02,0.002,0.2) | move(x,y,0.1) | array(3, step=(0.04,0,0))
+probe_fn = tuft(1,1)

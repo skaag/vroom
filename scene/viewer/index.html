@@ -1,0 +1,443 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>The Quiet Desk — live</title>
+    <style>
+      html, body { margin: 0; height: 100%; overflow: hidden; background: radial-gradient(120% 120% at 30% 0%, #2c3326 0%, #191512 55%, #0d0b09 100%); }
+      canvas { display: block; }
+      #hud { position: fixed; left: 14px; bottom: 12px; color: #cbbfa8; font: 12px -apple-system, system-ui, sans-serif; opacity: 0.8; }
+    </style>
+    <script type="importmap">
+      { "imports": { "three": "./three.module.js", "three/addons/": "./jsm/" } }
+    </script>
+  </head>
+  <body>
+    <div id="hud">The Quiet Desk — drag to orbit, scroll to zoom. Reloads itself when the model changes.</div>
+    <script type="module">
+      import * as THREE from 'three'
+      import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
+      import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+
+      const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true })
+      renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
+      renderer.setSize(innerWidth, innerHeight)
+      renderer.toneMapping = THREE.ACESFilmicToneMapping
+      renderer.toneMappingExposure = 1.15
+      renderer.shadowMap.enabled = true
+      renderer.shadowMap.type = THREE.VSMShadowMap
+      document.body.appendChild(renderer.domElement)
+
+      const scene = new THREE.Scene()
+
+      // An environment to light the materials with: a warm sky over a mossy
+      // ground, turned into a PMREM so metal and paper have something to
+      // reflect. Generated here, no HDRI file.
+      const sky = new THREE.Scene()
+      const domeGeo = new THREE.SphereGeometry(10, 32, 16)
+      const colors = []
+      const pos = domeGeo.attributes.position
+      const horizon = new THREE.Color('#ffd9a8')
+      const zenith = new THREE.Color('#7fa6c9')
+      const ground = new THREE.Color('#3a4a2a')
+      for (let i = 0; i < pos.count; i++) {
+        const y = pos.getY(i) / 10
+        const c = y > 0 ? horizon.clone().lerp(zenith, Math.pow(y, 0.7)) : horizon.clone().lerp(ground, Math.pow(-y, 0.5))
+        colors.push(c.r, c.g, c.b)
+      }
+      domeGeo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3))
+      sky.add(new THREE.Mesh(domeGeo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide })))
+      const pmrem = new THREE.PMREMGenerator(renderer)
+      // A skybox photo, if one is in the folder (sky/), is both what you see
+      // and what lights the room: ?sky=valley picks the other one. Without
+      // one, the drawn gradient above stands in for both.
+      const wanted = new URLSearchParams(location.search).get('sky') === 'valley' ? 'sky-valley.jpg' : 'sky.jpg'
+      let skyTexture
+      try {
+        skyTexture = await new THREE.TextureLoader().loadAsync('./sky/' + wanted)
+      } catch {
+        skyTexture = null
+      }
+      if (skyTexture) {
+        skyTexture.mapping = THREE.EquirectangularReflectionMapping
+        skyTexture.colorSpace = THREE.SRGBColorSpace
+        scene.background = skyTexture
+        scene.environment = pmrem.fromEquirectangular(skyTexture).texture
+      } else {
+        scene.environment = pmrem.fromScene(sky, 0.02).texture
+      }
+      scene.environmentIntensity = 0.9
+
+      // Sun with soft, diffused shadows, and a cool fill from the other side.
+      const sun = new THREE.DirectionalLight('#ffe2b8', 1.5)
+      sun.position.set(3, 5, -2)
+      sun.castShadow = true
+      sun.shadow.mapSize.set(2048, 2048)
+      sun.shadow.camera.left = -4
+      sun.shadow.camera.right = 4
+      sun.shadow.camera.top = 4
+      sun.shadow.camera.bottom = -4
+      sun.shadow.bias = -0.0002
+      sun.shadow.normalBias = 0.02
+      // VSM blurs the shadow by `radius`; the others ignore it.
+      sun.shadow.radius = 9
+      sun.shadow.blurSamples = 16
+      scene.add(sun)
+      const fill = new THREE.DirectionalLight('#9fb8d9', 0.6)
+      fill.position.set(-3, 2, 3)
+      scene.add(fill)
+      scene.add(new THREE.HemisphereLight('#fff3dd', '#2f3a24', 0.55))
+
+      // A floor that only shows the shadow.
+      const shadowFloor = new THREE.Mesh(new THREE.PlaneGeometry(30, 30), new THREE.ShadowMaterial({ opacity: 0.35 }))
+      shadowFloor.rotation.x = -Math.PI / 2
+      shadowFloor.position.y = -0.09
+      shadowFloor.receiveShadow = true
+      scene.add(shadowFloor)
+
+      const camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.01, 100)
+      camera.position.set(2.4, 1.9, 2.4)
+      const controls = new OrbitControls(camera, renderer.domElement)
+      controls.target.set(0, 0.45, 0.2)
+      // ?cam=cx,cy,cz,tx,ty,tz overrides the default view (for close-up checks)
+      const camParam = new URLSearchParams(location.search).get('cam')
+      if (camParam) {
+        const v = camParam.split(',').map(Number)
+        camera.position.set(v[0], v[1], v[2])
+        controls.target.set(v[3], v[4], v[5])
+      }
+      console.log('camera', camera.position.toArray().join(','), 'target', controls.target.toArray().join(','))
+      controls.enableDamping = true
+      controls.maxPolarAngle = Math.PI / 2 + 0.25
+
+      // --- procedural textures, by the material name sculta exported --------
+      function canvasTexture(draw, size = 256, repeat = [1, 1]) {
+        const canvas = document.createElement('canvas')
+        canvas.width = canvas.height = size
+        draw(canvas.getContext('2d'), size)
+        const texture = new THREE.CanvasTexture(canvas)
+        texture.colorSpace = THREE.SRGBColorSpace
+        texture.wrapS = texture.wrapT = THREE.RepeatWrapping
+        texture.repeat.set(...repeat)
+        texture.anisotropy = 8
+        return texture
+      }
+      const grain = (ctx, size, count, alpha, light = false) => {
+        for (let i = 0; i < count; i++) {
+          const v = light ? 255 : 0
+          ctx.fillStyle = `rgba(${v},${v},${v},${Math.random() * alpha})`
+          ctx.fillRect(Math.random() * size, Math.random() * size, 1 + Math.random() * 2, 1 + Math.random() * 6)
+        }
+      }
+      const TEXTURES = {
+        walnut: () =>
+          canvasTexture((ctx, s) => {
+            ctx.fillStyle = '#6b4a30'
+            ctx.fillRect(0, 0, s, s)
+            for (let x = 0; x < s; x += 3) {
+              ctx.fillStyle = `rgba(40,24,12,${0.1 + Math.random() * 0.25})`
+              ctx.fillRect(x + Math.sin(x) * 2, 0, 1, s)
+            }
+            grain(ctx, s, 1200, 0.18)
+          }, 256, [2, 2]),
+        tatami: () =>
+          canvasTexture((ctx, s) => {
+            ctx.fillStyle = '#b0a262'
+            ctx.fillRect(0, 0, s, s)
+            for (let y = 0; y < s; y += 4) {
+              ctx.fillStyle = y % 8 ? 'rgba(70,60,20,0.35)' : 'rgba(255,245,190,0.25)'
+              ctx.fillRect(0, y, s, 2)
+            }
+            for (let x = 0; x < s; x += 48) {
+              ctx.fillStyle = 'rgba(60,50,15,0.3)'
+              ctx.fillRect(x, 0, 2, s)
+            }
+            grain(ctx, s, 1500, 0.1)
+          }, 256, [6, 4]),
+        moss: () =>
+          canvasTexture((ctx, s) => {
+            ctx.fillStyle = '#4c5c30'
+            ctx.fillRect(0, 0, s, s)
+            for (let i = 0; i < 2500; i++) {
+              ctx.fillStyle = `rgba(${40 + Math.random() * 40},${70 + Math.random() * 50},${25 + Math.random() * 30},0.5)`
+              const r = 1 + Math.random() * 4
+              ctx.beginPath()
+              ctx.arc(Math.random() * s, Math.random() * s, r, 0, Math.PI * 2)
+              ctx.fill()
+            }
+          }, 256, [10, 10]),
+        paper: () =>
+          canvasTexture((ctx, s) => {
+            ctx.fillStyle = '#f6f0e0'
+            ctx.fillRect(0, 0, s, s)
+            grain(ctx, s, 800, 0.06)
+          }, 128, [2, 2]),
+        shoji: () =>
+          canvasTexture((ctx, s) => {
+            ctx.fillStyle = '#f2ead8'
+            ctx.fillRect(0, 0, s, s)
+            grain(ctx, s, 900, 0.05)
+            ctx.strokeStyle = 'rgba(150,120,80,0.55)'
+            ctx.lineWidth = 3
+            for (let i = 1; i < 4; i++) {
+              ctx.beginPath(); ctx.moveTo((i * s) / 4, 0); ctx.lineTo((i * s) / 4, s); ctx.stroke()
+            }
+            for (let j = 1; j < 6; j++) {
+              ctx.beginPath(); ctx.moveTo(0, (j * s) / 6); ctx.lineTo(s, (j * s) / 6); ctx.stroke()
+            }
+          }, 256, [2, 2]),
+        stone: () =>
+          canvasTexture((ctx, s) => {
+            ctx.fillStyle = '#8b8a83'
+            ctx.fillRect(0, 0, s, s)
+            for (let i = 0; i < 1800; i++) {
+              const v = Math.random() < 0.5 ? 60 : 160
+              ctx.fillStyle = `rgba(${v},${v},${v - 5},${Math.random() * 0.25})`
+              ctx.fillRect(Math.random() * s, Math.random() * s, 1 + Math.random() * 3, 1 + Math.random() * 3)
+            }
+          }, 256, [2, 2]),
+        bark: () =>
+          canvasTexture((ctx, s) => {
+            ctx.fillStyle = '#5a4632'
+            ctx.fillRect(0, 0, s, s)
+            // Long vertical ridges with shadowed grooves between them.
+            for (let x = 0; x < s; x += 4) {
+              const light = Math.random() < 0.5
+              ctx.fillStyle = light ? 'rgba(190,150,100,0.25)' : 'rgba(15,10,5,0.45)'
+              ctx.fillRect(x, 0, 1 + Math.random() * 2, s)
+            }
+            for (let i = 0; i < 120; i++) {
+              ctx.fillStyle = `rgba(10,6,3,${0.2 + Math.random() * 0.4})`
+              ctx.fillRect(Math.random() * s, Math.random() * s, 1, 6 + Math.random() * 30)
+            }
+            grain(ctx, s, 500, 0.15)
+          }, 128, [2, 3]),
+        pine: () =>
+          canvasTexture((ctx, s) => {
+            ctx.fillStyle = '#2f4a26'
+            ctx.fillRect(0, 0, s, s)
+            // Needle clusters: short strokes in tight rosettes, dark gaps below.
+            for (let c = 0; c < 90; c++) {
+              const cx = Math.random() * s
+              const cy = Math.random() * s
+              ctx.fillStyle = `rgba(${10 + Math.random() * 20},${25 + Math.random() * 20},${8 + Math.random() * 15},0.6)`
+              ctx.beginPath()
+              ctx.arc(cx, cy, 3 + Math.random() * 6, 0, Math.PI * 2)
+              ctx.fill()
+              for (let n = 0; n < 14; n++) {
+                const a = Math.random() * Math.PI * 2
+                ctx.strokeStyle = `rgba(${40 + Math.random() * 50},${80 + Math.random() * 60},${25 + Math.random() * 40},0.7)`
+                ctx.lineWidth = 1
+                ctx.beginPath()
+                ctx.moveTo(cx, cy)
+                ctx.lineTo(cx + Math.cos(a) * 6, cy + Math.sin(a) * 6)
+                ctx.stroke()
+              }
+            }
+          }, 128, [3, 3]),
+        leaf: () =>
+          canvasTexture((ctx, s) => {
+            ctx.fillStyle = '#3f6b34'
+            ctx.fillRect(0, 0, s, s)
+            for (let i = 0; i < 1500; i++) {
+              ctx.fillStyle = `rgba(${30 + Math.random() * 40},${70 + Math.random() * 50},${20 + Math.random() * 30},0.45)`
+              ctx.fillRect(Math.random() * s, Math.random() * s, 1 + Math.random() * 2, 2 + Math.random() * 5)
+            }
+          }, 128, [2, 2]),
+        clay: () =>
+          canvasTexture((ctx, s) => {
+            ctx.fillStyle = '#a0684a'
+            ctx.fillRect(0, 0, s, s)
+            grain(ctx, s, 700, 0.15)
+          }, 128, [2, 2]),
+        hedge: () =>
+          canvasTexture((ctx, s) => {
+            ctx.fillStyle = '#42582c'
+            ctx.fillRect(0, 0, s, s)
+            for (let i = 0; i < 2600; i++) {
+              ctx.fillStyle = `rgba(${30 + Math.random() * 40},${60 + Math.random() * 50},${20 + Math.random() * 30},0.5)`
+              ctx.beginPath()
+              ctx.arc(Math.random() * s, Math.random() * s, 1 + Math.random() * 3, 0, Math.PI * 2)
+              ctx.fill()
+            }
+          }, 256, [4, 2]),
+        bamboo: () =>
+          canvasTexture((ctx, s) => {
+            ctx.fillStyle = '#8a9a52'
+            ctx.fillRect(0, 0, s, s)
+            for (let y = 0; y < s; y += 42) {
+              ctx.fillStyle = 'rgba(50,60,20,0.45)'
+              ctx.fillRect(0, y, s, 3)
+            }
+            grain(ctx, s, 400, 0.12)
+          }, 128, [1, 4]),
+        grass: () =>
+          canvasTexture((ctx, s) => {
+            ctx.fillStyle = '#4f7030'
+            ctx.fillRect(0, 0, s, s)
+            for (let i = 0; i < 1800; i++) {
+              ctx.strokeStyle = `rgba(${40 + Math.random() * 50},${80 + Math.random() * 60},${20 + Math.random() * 40},0.5)`
+              ctx.lineWidth = 1
+              const x = Math.random() * s
+              const y = Math.random() * s
+              ctx.beginPath()
+              ctx.moveTo(x, y)
+              ctx.lineTo(x + Math.random() * 4 - 2, y - 4 - Math.random() * 8)
+              ctx.stroke()
+            }
+          }, 256, [2, 2]),
+        cactus: () =>
+          canvasTexture((ctx, s) => {
+            ctx.fillStyle = '#4a7a4c'
+            ctx.fillRect(0, 0, s, s)
+            for (let x = 0; x < s; x += 16) {
+              ctx.fillStyle = 'rgba(20,50,25,0.25)'
+              ctx.fillRect(x, 0, 2, s)
+            }
+            grain(ctx, s, 800, 0.12, true)
+          }, 128, [2, 2]),
+        spike: () =>
+          canvasTexture((ctx, s) => {
+            ctx.fillStyle = '#d8d2a8'
+            ctx.fillRect(0, 0, s, s)
+            grain(ctx, s, 300, 0.1)
+          }, 64, [1, 1]),
+        heri: () =>
+          canvasTexture((ctx, s) => {
+            ctx.fillStyle = '#2a2e3e'
+            ctx.fillRect(0, 0, s, s)
+            for (let y = 0; y < s; y += 3) {
+              ctx.fillStyle = 'rgba(255,255,255,0.05)'
+              ctx.fillRect(0, y, s, 1)
+            }
+          }, 64, [4, 1]),
+        hill_far: () =>
+          canvasTexture((ctx, s) => {
+            ctx.fillStyle = '#5d7050'
+            ctx.fillRect(0, 0, s, s)
+            for (let i = 0; i < 900; i++) {
+              ctx.fillStyle = `rgba(${60 + Math.random() * 30},${80 + Math.random() * 30},${50 + Math.random() * 20},0.35)`
+              ctx.beginPath()
+              ctx.arc(Math.random() * s, Math.random() * s, 2 + Math.random() * 8, 0, Math.PI * 2)
+              ctx.fill()
+            }
+          }, 256, [3, 3]),
+        hill_near: () =>
+          canvasTexture((ctx, s) => {
+            ctx.fillStyle = '#4d6248'
+            ctx.fillRect(0, 0, s, s)
+            for (let i = 0; i < 900; i++) {
+              ctx.fillStyle = `rgba(${50 + Math.random() * 30},${75 + Math.random() * 30},${45 + Math.random() * 20},0.35)`
+              ctx.beginPath()
+              ctx.arc(Math.random() * s, Math.random() * s, 2 + Math.random() * 8, 0, Math.PI * 2)
+              ctx.fill()
+            }
+          }, 256, [3, 3]),
+        leaf_light: () =>
+          canvasTexture((ctx, s) => {
+            ctx.fillStyle = '#4a7a36'
+            ctx.fillRect(0, 0, s, s)
+            for (let i = 0; i < 1200; i++) {
+              ctx.fillStyle = `rgba(${50 + Math.random() * 40},${100 + Math.random() * 50},${30 + Math.random() * 30},0.45)`
+              ctx.fillRect(Math.random() * s, Math.random() * s, 1 + Math.random() * 2, 2 + Math.random() * 5)
+            }
+          }, 128, [2, 2]),
+        indigo: () =>
+          canvasTexture((ctx, s) => {
+            ctx.fillStyle = '#3d4058'
+            ctx.fillRect(0, 0, s, s)
+            for (let y = 0; y < s; y += 4) {
+              ctx.fillStyle = y % 8 ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.10)'
+              ctx.fillRect(0, y, s, 2)
+            }
+            grain(ctx, s, 500, 0.08)
+          }, 128, [2, 2]),
+        ceramic: () =>
+          canvasTexture((ctx, s) => {
+            ctx.fillStyle = '#e8e4d8'
+            ctx.fillRect(0, 0, s, s)
+            grain(ctx, s, 600, 0.08)
+            ctx.strokeStyle = 'rgba(90,110,130,0.35)'
+            ctx.lineWidth = 2
+            ctx.beginPath()
+            ctx.arc(s / 2, s / 2, s * 0.28, 0, Math.PI * 2)
+            ctx.stroke()
+          }, 128, [1, 1]),
+      }
+      const roughnessOf = { walnut: 0.45, tatami: 0.9, moss: 1, paper: 0.85, shoji: 0.9, stone: 0.95, bark: 0.9, pine: 0.9, leaf: 0.65, clay: 0.8, hedge: 1, bamboo: 0.6 }
+
+      // Wind, for the grass: a vertex sway whose height factor is the local z,
+      // so the tips move and the roots stay planted. Sculta has no animation
+      // of its own; this is the viewer's.
+      const wind = { value: 0 }
+      function sway(material) {
+        material.onBeforeCompile = (shader) => {
+          shader.uniforms.uTime = wind
+          shader.vertexShader = shader.vertexShader
+            .replace('#include <common>', '#include <common>\nuniform float uTime;')
+            .replace(
+              '#include <begin_vertex>',
+              `#include <begin_vertex>
+              // glTF is Y-up: the blade's height above its root is local y.
+              float h = max(position.y, 0.0);
+              float phase = position.x * 4.0 + position.z * 3.0;
+              transformed.x += sin(uTime * 1.6 + phase) * h * 0.25;
+              transformed.z += cos(uTime * 1.2 + phase * 1.3) * h * 0.15;`,
+            )
+        }
+        material.needsUpdate = true
+      }
+
+      const dress = (root) => {
+        root.traverse((node) => {
+          if (!node.isMesh) return
+          node.castShadow = true
+          node.receiveShadow = true
+          const materials = Array.isArray(node.material) ? node.material : [node.material]
+          for (const material of materials) {
+            const make = TEXTURES[material.name]
+            if (make && !material.map) {
+              material.map = make()
+              material.color.set(0xffffff)
+              if (roughnessOf[material.name] !== undefined) material.roughness = roughnessOf[material.name]
+              material.needsUpdate = true
+            }
+            if (material.name === 'grass') sway(material)
+          }
+        })
+      }
+
+      // --- the model, reloaded when it changes --------------------------------
+      let model
+      let stamp
+      const loader = new GLTFLoader()
+      async function load() {
+        const res = await fetch('./quiet-desk.glb', { cache: 'no-store' })
+        const changed = `${res.headers.get('last-modified')} ${res.headers.get('content-length')}`
+        if (changed === stamp) return
+        const buf = await res.arrayBuffer()
+        loader.parse(buf, './', (gltf) => {
+          if (model) scene.remove(model)
+          model = gltf.scene
+          dress(model)
+          scene.add(model)
+          stamp = changed
+        })
+      }
+      await load()
+      setInterval(load, 2000)
+
+      addEventListener('resize', () => {
+        camera.aspect = innerWidth / innerHeight
+        camera.updateProjectionMatrix()
+        renderer.setSize(innerWidth, innerHeight)
+      })
+
+      renderer.setAnimationLoop(() => {
+        wind.value = performance.now() / 1000
+        controls.update()
+        renderer.render(scene, camera)
+      })
+    </script>
+  </body>
+</html>

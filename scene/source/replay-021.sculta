@@ -1,0 +1,5 @@
+
+floor = floor | move(0,0,0.005)
+tatami_strands = tatami_strands | move(0,0,0.005)
+heri_front = heri_front | move(0,0,0.005)
+heri_back = heri_back | move(0,0,0.005)

@@ -1,0 +1,46 @@
+
+units("mm")
+
+# Architectural Bonsai Tree in Ceramic Planter (~165mm tall
+pot_feet = (((box(22, 16, 10) | bevel(all, 1.5, segs=2)) | move(-54, -34, 5)) | add((box(22, 16, 10) | bevel(all, 1.5, segs=2)) | move(54, -34, 5)) | add((box(22, 16, 10) | bevel(all, 1.5, segs=2)) | move(-54, 34, 5)) | add((box(22, 16, 10) | bevel(all, 1.5, segs=2)) | move(54, 34, 5))) | mat("part_mat_1", color=(0.44, 0.54, 0.52), roughness=0.24, metallic=0.06)
+ceramic_pot = loft([
+    (7, [(58, -44), (66, -36), (66, 36), (58, 44), (-58, 44), (-66, 36), (-66, -36), (-58, -44)]),
+    (22, [(61, -46), (69, -38), (69, 38), (61, 46), (-61, 46), (-69, 38), (-69, -38), (-61, -46)]),
+    (37, [(64, -49), (72, -41), (72, 41), (64, 49), (-64, 49), (-72, 41), (-72, -41), (-64, -49)])
+], segs=8) | mat("part_mat_2", color=(0.46, 0.56, 0.54), roughness=0.22, metallic=0.06)
+pot_rim = (extrude2d([(67, -53), (76, -44), (76, 44), (67, 53), (-67, 53), (-76, 44), (-76, -44), (-67, -53)], 35, 43) | bevel(top_rim, 2.2, segs=2) | cut(extrude2d([(58, -43), (65, -36), (65, 36), (58, 43), (-58, 43), (-65, 36), (-65, -36), (-58, -43)], 32, 46))) | mat("part_mat_3", color=(0.49, 0.59, 0.57), roughness=0.20, metallic=0.06)
+pot_accent_band = extrude2d([(59.5, -45.5), (67.5, -37.5), (67.5, 37.5), (59.5, 45.5), (-59.5, 45.5), (-67.5, 37.5), (-67.5, -37.5), (-59.5, -45.5)], 10, 14) | mat("part_mat_4", color=(0.44, 0.36, 0.29), roughness=0.68, metallic=0.02)
+moss_mound = ((extrude2d([(57, -42), (64, -35), (64, 35), (57, 42), (-57, 42), (-64, 35), (-64, -35), (-57, -42)], 33, 39.5)) | add(sphere(1, segs=28) | scale(42, 29, 15.5) | move(-14, 2, 36.5)) | add(sphere(1, segs=24) | scale(31, 25, 9.5) | move(28, -4, 36.5)) | add(sphere(1, segs=24) | scale(23, 19, 10.5) | move(-34, 14, 36.5))) | mat("part_mat_5", color=(0.24, 0.42, 0.20), roughness=0.82, metallic=0.02)
+river_stones = ((sphere(1, segs=24) | scale(14.0, 10.0, 7.2) | rot(6, -10, 22) | move(30, -14, 43.5)) | add(sphere(1, segs=24) | scale(9.5, 7.4, 5.4) | rot(-5, 8, -15) | move(44, 6, 42.0)) | add(sphere(1, segs=24) | scale(8.0, 6.0, 4.5) | rot(4, 12, 35) | move(-38, -20, 42.0)) | add(sphere(1, segs=24) | scale(7.0, 5.4, 4.0) | rot(-8, -6, 12) | move(6, -22, 42.8))) | mat("part_mat_6", color=(0.32, 0.34, 0.36), roughness=0.34, metallic=0.08)
+root_flare = ((tube([(-14, 2, 54), (-22, -6, 48), (-32, -13, 41)], r=4.6)) | add(tube([(-14, 2, 54), (-4, -7, 47), (6, -13, 41)], r=4.4)) | add(tube([(-14, 2, 54), (-25, 11, 47), (-35, 18, 41)], r=4.2)) | add(tube([(-14, 2, 54), (-2, 11, 47), (9, 17, 40)], r=4.0))) | mat("part_mat_7", color=(0.38, 0.26, 0.17), roughness=0.52, metallic=0.22)
+bonsai_trunk = loft([
+    (42, [(-1, 2), (-4.5, 11.5), (-14, 15.5), (-23.5, 11.5), (-27.5, 2), (-23.5, -7.5), (-14, -11.5), (-4.5, -7.5)]),
+    (54, [(-5.5, 3), (-8.5, 10.5), (-16, 13.5), (-23.5, 10.5), (-26.5, 3), (-23.5, -4.5), (-16, -7.5), (-8.5, -4.5)]),
+    (68, [(-17.2, -2), (-19.8, 4.2), (-26, 6.8), (-32.2, 4.2), (-34.8, -2), (-32.2, -8.2), (-26, -10.8), (-19.8, -8.2)]),
+    (84, [(-14.2, -6), (-16.5, -0.5), (-22, 1.8), (-27.5, -0.5), (-29.8, -6), (-27.5, -11.5), (-22, -13.8), (-16.5, -11.5)]),
+    (100, [(2.8, -3), (0.8, 1.8), (-4, 3.8), (-8.8, 1.8), (-10.8, -3), (-8.8, -7.8), (-4, -9.8), (0.8, -7.8)]),
+    (116, [(15.8, 4), (14.1, 8.1), (10, 9.8), (5.9, 8.1), (4.2, 4), (5.9, -0.1), (10, -1.8), (14.1, -0.1)]),
+    (130, [(8.8, 2), (7.4, 5.4), (4, 6.8), (0.6, 5.4), (-0.8, 2), (0.6, -1.4), (4, -2.8), (7.4, -1.4)]),
+    (145, [(-0.2, -1), (-1.3, 1.7), (-4, 2.8), (-6.7, 1.7), (-7.8, -1), (-6.7, -3.7), (-4, -4.8), (-1.3, -3.7)])
+], segs=24) | mat("part_mat_8", color=(0.38, 0.26, 0.17), roughness=0.52, metallic=0.22)
+bonsai_branches = ((tube([(-11, -4, 92), (7, -8, 86), (26, -10, 84), (44, -10, 91)], r=3.6)) | add(tube([(-24, -4, 78), (-34, -2, 88), (-44, 2, 98), (-48, 4, 108)], r=3.5)) | add(tube([(6, 2, 112), (19, 6, 116), (35, 10, 124)], r=3.1)) | add(tube([(6, 2.5, 122), (-12, -3, 127), (-30, -8, 134)], r=2.9))) | mat("part_mat_9", color=(0.38, 0.26, 0.17), roughness=0.52, metallic=0.22)
+pad_lower_right = ((sphere(1, segs=24) | scale(24, 17, 7.5) | move(46, -10, 94)) | add(sphere(1, segs=24) | scale(16, 12, 6.8) | move(35, -13, 96)) | add(sphere(1, segs=24) | scale(15, 11, 6.2) | move(57, -7, 93))) | mat("part_mat_10", color=(0.16, 0.36, 0.22), roughness=0.68, metallic=0.02)
+pad_mid_left = ((sphere(1, segs=24) | scale(25, 18, 7.8) | move(-48, 4, 111)) | add(sphere(1, segs=24) | scale(16, 13, 7.0) | move(-37, 8, 113)) | add(sphere(1, segs=24) | scale(16, 12, 6.4) | move(-60, 1, 110))) | mat("part_mat_11", color=(0.18, 0.40, 0.24), roughness=0.66, metallic=0.02)
+pad_upper_right = ((sphere(1, segs=24) | scale(21, 15, 7.0) | move(38, 11, 128)) | add(sphere(1, segs=24) | scale(14, 11, 6.4) | move(28, 14, 130)) | add(sphere(1, segs=24) | scale(13, 10, 5.8) | move(48, 8, 127))) | mat("part_mat_12", color=(0.20, 0.43, 0.25), roughness=0.65, metallic=0.02)
+pad_upper_left = ((sphere(1, segs=24) | scale(19, 14, 6.6) | move(-32, -8, 137)) | add(sphere(1, segs=24) | scale(13, 10, 6.0) | move(-23, -10, 139)) | add(sphere(1, segs=24) | scale(12, 9, 5.4) | move(-41, -6, 136))) | mat("part_mat_13", color=(0.22, 0.46, 0.27), roughness=0.64, metallic=0.02)
+pad_apex = ((sphere(1, segs=28) | scale(27, 19, 9.8) | move(-4, -1, 153)) | add(sphere(1, segs=24) | scale(18, 14, 8.8) | move(-15, 2, 156.2)) | add(sphere(1, segs=24) | scale(17, 13, 8.2) | move(10, -4, 152.5)) | add(sphere(1, segs=24) | scale(15, 11, 7.5) | move(-3, -1, 157.5))) | mat("part_mat_14", color=(0.21, 0.45, 0.26), roughness=0.62, metallic=0.02)
+pot_feet = pot_feet | move(780, -450, 12)
+ceramic_pot = ceramic_pot | move(780, -450, 12)
+pot_rim = pot_rim | move(780, -450, 12)
+pot_accent_band = pot_accent_band | move(780, -450, 12)
+moss_mound = moss_mound | move(780, -450, 12)
+river_stones = river_stones | move(780, -450, 12)
+root_flare = root_flare | move(780, -450, 12)
+bonsai_trunk = bonsai_trunk | move(780, -450, 12)
+bonsai_branches = bonsai_branches | move(780, -450, 12)
+pad_lower_right = pad_lower_right | move(780, -450, 12)
+pad_mid_left = pad_mid_left | move(780, -450, 12)
+pad_upper_right = pad_upper_right | move(780, -450, 12)
+pad_upper_left = pad_upper_left | move(780, -450, 12)
+pad_apex = pad_apex | move(780, -450, 12)
+units("m")
