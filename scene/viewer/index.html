@@ -21,7 +21,7 @@
       import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js'
       import { RenderPass } from 'three/addons/postprocessing/RenderPass.js'
       import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js'
-      import { BloomPass } from 'three/addons/postprocessing/BloomPass.js'
+      import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
       import { OutputPass } from 'three/addons/postprocessing/OutputPass.js'
 
       const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true })
@@ -128,7 +128,9 @@
         gtao.blendIntensity = 0.55
         gtao.updateGtaoMaterial({ radius: 0.08, distanceExponent: 1.2, thickness: 0.05 })
         composer.addPass(gtao)
-        composer.addPass(new BloomPass(0.3, 25, 4))
+        // Threshold keeps the bloom on highlights only - the plain BloomPass
+        // blurs the whole frame and made everything look out of focus.
+        composer.addPass(new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.25, 0.4, 0.85))
         composer.addPass(new OutputPass())
       }
 
