@@ -114,12 +114,13 @@
       function canvasTexture(draw, size = 256, repeat = [1, 1]) {
         const canvas = document.createElement('canvas')
         canvas.width = canvas.height = size
-        draw(canvas.getContext('2d'), size)
+        // willReadFrequently: the relief pass reads these pixels back twice.
+        draw(canvas.getContext('2d', { willReadFrequently: true }), size)
         const texture = new THREE.CanvasTexture(canvas)
         texture.colorSpace = THREE.SRGBColorSpace
         texture.wrapS = texture.wrapT = THREE.RepeatWrapping
         texture.repeat.set(...repeat)
-        texture.anisotropy = 8
+        texture.anisotropy = renderer.capabilities.getMaxAnisotropy()
         return texture
       }
       const grain = (ctx, size, count, alpha, light = false) => {
@@ -129,43 +130,104 @@
           ctx.fillRect(Math.random() * size, Math.random() * size, 1 + Math.random() * 2, 1 + Math.random() * 6)
         }
       }
+      // Detail maps for foliage: white-based mottle that modulates the
+      // material's own colour instead of repainting it.
+      const mottle = (spots) => () =>
+        canvasTexture((ctx, s) => {
+          ctx.fillStyle = '#ffffff'
+          ctx.fillRect(0, 0, s, s)
+          for (const [rgb, count, maxR, maxA] of spots) {
+            for (let i = 0; i < count; i++) {
+              const x = Math.random() * s, y = Math.random() * s, r = 1 + Math.random() * maxR
+              const g = ctx.createRadialGradient(x, y, 0, x, y, r)
+              g.addColorStop(0, `rgba(${rgb},${maxA * (0.4 + Math.random() * 0.6)})`)
+              g.addColorStop(1, `rgba(${rgb},0)`)
+              ctx.fillStyle = g
+              ctx.fillRect(x - r, y - r, r * 2, r * 2)
+            }
+          }
+        }, 128, [2, 2])
       const TEXTURES = {
         walnut: () =>
           canvasTexture((ctx, s) => {
-            ctx.fillStyle = '#6b4a30'
+            ctx.fillStyle = '#684328'
             ctx.fillRect(0, 0, s, s)
-            for (let x = 0; x < s; x += 3) {
-              ctx.fillStyle = `rgba(40,24,12,${0.1 + Math.random() * 0.25})`
-              ctx.fillRect(x + Math.sin(x) * 2, 0, 1, s)
+            // Wavy vertical grain: long drifting strokes, some dark figure,
+            // some light highlights, kept inside the tile so it repeats.
+            for (let i = 0; i < 800; i++) {
+              const x0 = Math.random() * s
+              const len = 40 + Math.random() * 180
+              const y0 = Math.random() * (s - len)
+              const dark = Math.random() < 0.62
+              ctx.strokeStyle = dark
+                ? `rgba(36,20,9,${0.05 + Math.random() * 0.2})`
+                : `rgba(172,128,80,${0.03 + Math.random() * 0.1})`
+              ctx.lineWidth = 0.6 + Math.random() * 2
+              const drift = 3 + Math.random() * 5
+              const phase = Math.random() * Math.PI * 2
+              ctx.beginPath()
+              for (let t = 0; t <= len; t += 4) {
+                const x = x0 + Math.sin((y0 + t) * 0.02 + phase) * drift + Math.sin((y0 + t) * 0.07) * 1.5
+                if (t === 0) ctx.moveTo(x, y0)
+                else ctx.lineTo(x, y0 + t)
+              }
+              ctx.stroke()
             }
-            grain(ctx, s, 1200, 0.18)
-          }, 256, [2, 2]),
-        tatami: () =>
-          canvasTexture((ctx, s) => {
-            ctx.fillStyle = '#b0a262'
-            ctx.fillRect(0, 0, s, s)
-            for (let y = 0; y < s; y += 4) {
-              ctx.fillStyle = y % 8 ? 'rgba(70,60,20,0.35)' : 'rgba(255,245,190,0.25)'
-              ctx.fillRect(0, y, s, 2)
-            }
-            for (let x = 0; x < s; x += 48) {
-              ctx.fillStyle = 'rgba(60,50,15,0.3)'
-              ctx.fillRect(x, 0, 2, s)
+            // open pores
+            for (let i = 0; i < 1100; i++) {
+              ctx.fillStyle = `rgba(28,14,6,${0.12 + Math.random() * 0.25})`
+              ctx.fillRect(Math.random() * s, Math.random() * s, 1, 1 + Math.random() * 2)
             }
             grain(ctx, s, 1500, 0.1)
-          }, 256, [6, 4]),
+          }, 512, [2, 2]),
+        tatami: () =>
+          canvasTexture((ctx, s) => {
+            ctx.fillStyle = '#b2a361'
+            ctx.fillRect(0, 0, s, s)
+            // Woven straw: rows of fibres, each row its own tone, dark seam
+            // between rows, individual straws varying light and dark.
+            const row = 7
+            for (let y = 0; y < s; y += row) {
+              const tone = 0.85 + Math.random() * 0.3
+              ctx.fillStyle = `rgba(${152 * tone},${138 * tone},${74 * tone},0.6)`
+              ctx.fillRect(0, y, s, row - 2)
+              ctx.fillStyle = 'rgba(62,52,18,0.45)'
+              ctx.fillRect(0, y + row - 2, s, 2)
+              for (let x = 0; x < s; x += 2 + Math.random() * 3) {
+                ctx.fillStyle = Math.random() < 0.5
+                  ? `rgba(${70 + Math.random() * 40},${60 + Math.random() * 30},${18 + Math.random() * 20},0.3)`
+                  : `rgba(${190 + Math.random() * 40},${175 + Math.random() * 30},${100 + Math.random() * 30},0.28)`
+                ctx.fillRect(x, y, 1 + Math.random() * 2, row - 2)
+              }
+            }
+            // the dark binding between mats
+            for (let x = 0; x < s; x += s / 2) {
+              ctx.fillStyle = 'rgba(50,42,14,0.5)'
+              ctx.fillRect(x, 0, 3, s)
+            }
+            grain(ctx, s, 2000, 0.08)
+          }, 512, [6, 4]),
         moss: () =>
           canvasTexture((ctx, s) => {
-            ctx.fillStyle = '#4c5c30'
+            ctx.fillStyle = '#455428'
             ctx.fillRect(0, 0, s, s)
-            for (let i = 0; i < 2500; i++) {
-              ctx.fillStyle = `rgba(${40 + Math.random() * 40},${70 + Math.random() * 50},${25 + Math.random() * 30},0.5)`
-              const r = 1 + Math.random() * 4
+            // Soft patches of lighter and darker growth under the tufts.
+            for (let i = 0; i < 70; i++) {
+              const x = Math.random() * s, y = Math.random() * s, r = 20 + Math.random() * 80
+              const g = ctx.createRadialGradient(x, y, 0, x, y, r)
+              g.addColorStop(0, Math.random() < 0.5 ? 'rgba(112,142,62,0.28)' : 'rgba(22,32,10,0.32)')
+              g.addColorStop(1, 'rgba(0,0,0,0)')
+              ctx.fillStyle = g
+              ctx.fillRect(x - r, y - r, r * 2, r * 2)
+            }
+            // The fuzzy tufts themselves.
+            for (let i = 0; i < 6000; i++) {
+              ctx.fillStyle = `rgba(${40 + Math.random() * 50},${72 + Math.random() * 60},${22 + Math.random() * 36},0.5)`
               ctx.beginPath()
-              ctx.arc(Math.random() * s, Math.random() * s, r, 0, Math.PI * 2)
+              ctx.arc(Math.random() * s, Math.random() * s, 0.8 + Math.random() * 3, 0, Math.PI * 2)
               ctx.fill()
             }
-          }, 256, [10, 10]),
+          }, 512, [10, 10]),
         paper: () =>
           canvasTexture((ctx, s) => {
             ctx.fillStyle = '#f6f0e0'
@@ -188,30 +250,62 @@
           }, 256, [2, 2]),
         stone: () =>
           canvasTexture((ctx, s) => {
-            ctx.fillStyle = '#8b8a83'
+            ctx.fillStyle = '#8a8981'
             ctx.fillRect(0, 0, s, s)
-            for (let i = 0; i < 1800; i++) {
-              const v = Math.random() < 0.5 ? 60 : 160
-              ctx.fillStyle = `rgba(${v},${v},${v - 5},${Math.random() * 0.25})`
-              ctx.fillRect(Math.random() * s, Math.random() * s, 1 + Math.random() * 3, 1 + Math.random() * 3)
+            // Mottled mineral variation: warm and cool patches.
+            for (let i = 0; i < 400; i++) {
+              const x = Math.random() * s, y = Math.random() * s, r = 4 + Math.random() * 18
+              const g = ctx.createRadialGradient(x, y, 0, x, y, r)
+              g.addColorStop(0, Math.random() < 0.5 ? 'rgba(122,112,96,0.22)' : 'rgba(66,68,66,0.28)')
+              g.addColorStop(1, 'rgba(0,0,0,0)')
+              ctx.fillStyle = g
+              ctx.fillRect(x - r, y - r, r * 2, r * 2)
             }
-          }, 256, [2, 2]),
+            // Speckle.
+            for (let i = 0; i < 4000; i++) {
+              const v = Math.random() < 0.5 ? 50 : 175
+              ctx.fillStyle = `rgba(${v},${v},${v - 4},${Math.random() * 0.3})`
+              ctx.fillRect(Math.random() * s, Math.random() * s, 1 + Math.random() * 2, 1 + Math.random() * 2)
+            }
+            // Hairline cracks.
+            for (let i = 0; i < 14; i++) {
+              ctx.strokeStyle = `rgba(38,38,36,${0.22 + Math.random() * 0.3})`
+              ctx.lineWidth = 1
+              let x = Math.random() * s, y = Math.random() * s
+              ctx.beginPath()
+              ctx.moveTo(x, y)
+              for (let t = 0; t < 40; t++) {
+                x += Math.random() * 10 - 5
+                y += Math.random() * 10 - 5
+                ctx.lineTo(x, y)
+              }
+              ctx.stroke()
+            }
+          }, 512, [2, 2]),
         bark: () =>
           canvasTexture((ctx, s) => {
-            ctx.fillStyle = '#5a4632'
+            ctx.fillStyle = '#6b5340'
             ctx.fillRect(0, 0, s, s)
-            // Long vertical ridges with shadowed grooves between them.
-            for (let x = 0; x < s; x += 4) {
-              const light = Math.random() < 0.5
-              ctx.fillStyle = light ? 'rgba(190,150,100,0.25)' : 'rgba(15,10,5,0.45)'
-              ctx.fillRect(x, 0, 1 + Math.random() * 2, s)
+            // Broad tonal bands, warm where the bark peels smooth.
+            for (let y = 0; y < s; y += 2) {
+              const tone = 0.5 + 0.5 * Math.sin(y * 0.11 + Math.sin(y * 0.031) * 2)
+              ctx.fillStyle = `rgba(${30 + tone * 60},${20 + tone * 40},${10 + tone * 25},0.22)`
+              ctx.fillRect(0, y, s, 2)
             }
-            for (let i = 0; i < 120; i++) {
-              ctx.fillStyle = `rgba(10,6,3,${0.2 + Math.random() * 0.4})`
-              ctx.fillRect(Math.random() * s, Math.random() * s, 1, 6 + Math.random() * 30)
+            // Horizontal lenticels - the dashes that read as cherry bark.
+            for (let i = 0; i < 320; i++) {
+              ctx.fillStyle = Math.random() < 0.6
+                ? `rgba(28,18,10,${0.25 + Math.random() * 0.35})`
+                : `rgba(200,170,130,${0.12 + Math.random() * 0.22})`
+              ctx.fillRect(Math.random() * s, Math.random() * s, 4 + Math.random() * 24, 1 + Math.random() * 2)
             }
-            grain(ctx, s, 500, 0.15)
-          }, 128, [2, 3]),
+            // Fine vertical cracks.
+            for (let i = 0; i < 70; i++) {
+              ctx.fillStyle = `rgba(14,9,5,${0.2 + Math.random() * 0.35})`
+              ctx.fillRect(Math.random() * s, Math.random() * s, 1, 8 + Math.random() * 44)
+            }
+            grain(ctx, s, 700, 0.12)
+          }, 256, [2, 3]),
         pine: () =>
           canvasTexture((ctx, s) => {
             ctx.fillStyle = '#2f4a26'
@@ -363,6 +457,12 @@
             ctx.arc(s / 2, s / 2, s * 0.28, 0, Math.PI * 2)
             ctx.stroke()
           }, 128, [1, 1]),
+        // Petal and leaf variation on the trees. These stay flat maps (no
+        // derived relief): they are the highest instance counts in the scene.
+        sakura: mottle([['214,130,152', 700, 5, 0.4], ['236,182,196', 500, 4, 0.35]]),
+        tree_leaf_a: mottle([['46,80,28', 800, 6, 0.4], ['190,220,140', 300, 5, 0.3]]),
+        tree_leaf_b: mottle([['50,88,30', 800, 6, 0.4], ['196,226,146', 300, 5, 0.3]]),
+        tree_leaf_c: mottle([['56,96,34', 800, 6, 0.4], ['202,232,152', 300, 5, 0.3]]),
       }
       // Style pass, the 3D equivalent of CSS: every colour map also gets a
       // tangent-space normal map (surface relief) and a subtle roughness map
@@ -402,16 +502,29 @@
         tex.anisotropy = src.anisotropy
         return tex
       }
-      const styled = (make) => {
+      const styled = (make, strength = 1.6) => {
         let cached
         return () => {
           if (cached) return cached
           const map = make()
-          cached = { map, normalMap: reliefTexture(map, 'normal'), roughnessMap: reliefTexture(map, 'rough') }
+          cached = { map, normalMap: reliefTexture(map, 'normal', strength), roughnessMap: reliefTexture(map, 'rough') }
           return cached
         }
       }
-      for (const key of Object.keys(TEXTURES)) TEXTURES[key] = styled(TEXTURES[key])
+      // Foliage detail maps only: they modulate the material colour, and a
+      // relief pass on a petal is invisible at the cost of the biggest
+      // instance counts in the scene.
+      const FLAT = new Set(['sakura', 'tree_leaf_a', 'tree_leaf_b', 'tree_leaf_c'])
+      // How hard the derived relief pushes per surface: strong on rough
+      // organic and stone, barely there on paper and glaze.
+      const reliefStrength = { bark: 2.6, stone: 2.2, moss: 2.0, pine: 1.8, walnut: 1.5, hedge: 1.4, tatami: 1.2, clay: 1.2, shoji: 0.7, paper: 0.5, ceramic: 0.4 }
+      const flat = (make) => {
+        let cached
+        return () => (cached ??= make())
+      }
+      for (const key of Object.keys(TEXTURES)) {
+        TEXTURES[key] = FLAT.has(key) ? flat(TEXTURES[key]) : styled(TEXTURES[key], reliefStrength[key] ?? 1.6)
+      }
 
       const roughnessOf = { walnut: 0.45, tatami: 0.9, moss: 1, paper: 0.85, shoji: 0.9, stone: 0.95, bark: 0.9, pine: 0.9, leaf: 0.65, clay: 0.8, hedge: 1, bamboo: 0.6 }
 
@@ -459,14 +572,15 @@
             if (make && !material.map) {
               const result = make()
               if (result.isTexture) {
+                // A flat detail map: keep the material's own colour.
                 material.map = result
               } else {
                 material.map = result.map
                 material.normalMap = result.normalMap
                 material.roughnessMap = result.roughnessMap
+                material.color.set(0xffffff)
+                if (roughnessOf[material.name] !== undefined) material.roughness = roughnessOf[material.name]
               }
-              material.color.set(0xffffff)
-              if (roughnessOf[material.name] !== undefined) material.roughness = roughnessOf[material.name]
               material.needsUpdate = true
             }
             if (material.name === 'grass') sway(material)
